@@ -21,6 +21,7 @@ describe('resolveModel', () => {
       providerOptions: { omniroute: { reasoningEffort: 'low' } },
     });
     expect(modelAlias('agy/gemini-3.8-flash-low')).toBe('agy-flash-low');
+    expect(modelAlias('agy/gemini-4-hydrogen-low')).toBe('agy-hydrogen-low');
   });
 
   it('uses the native OpenAI router and provider options', () => {

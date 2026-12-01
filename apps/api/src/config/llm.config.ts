@@ -14,6 +14,10 @@ const models = {
   },
   'agy-flash-high': { provider: 'omniroute', id: 'agy/gemini-3.8-flash-high' },
   'agy-flash': { provider: 'omniroute', id: 'agy/gemini-3-flash' },
+  'agy-hydrogen-low': {
+    provider: 'omniroute',
+    id: 'agy/gemini-4-hydrogen-low',
+  },
   'agy-flash-lite': { provider: 'omniroute', id: 'agy/gemini-3.5-flash-lite' },
   'gemini-flash-3.6': { provider: 'omniroute', id: 'gemini/gemini-3.6-flash' },
   'gemini-flash-3.5': { provider: 'omniroute', id: 'gemini/gemini-3.5-flash' },
