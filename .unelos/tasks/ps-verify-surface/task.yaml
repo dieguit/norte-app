@@ -1,0 +1,13 @@
+description: "Prove the change works on the real surface, independently of its author."
+skills:
+- ps-blast-radius
+- norte-bug-evidence
+outcomes: [pass, fail, inconclusive]
+instructions: |
+  Read every input. Verify the goal on the real surface (run the app, the CLI, the request, the original repro), using the run/check instructions in brief.md's project facts. Run the proof in plan.md's "How to prove it" section (the original repro for a bug, the behavior pin for a refactor, the new behavior for a feature, each new check failing on its past mistake for a lesson), then one adjacent path that could have broken.
+
+  For a bug, independently recreate the recorded test-only fixture and replay the original surface with the recorded criteria. Use `norte-bug-evidence` to check what the replay proves. Record whether the before-fix failure was observed and whether the after-fix replay and adjacent case passed. If only a lower layer was testable, or the baseline is missing and you cannot establish that the replay would detect the reported bug, choose `inconclusive`.
+
+  Write verification.md: what you ran, observed output, and the verdict. Choose `pass` only with direct evidence. Choose `fail` with exact reproduction steps. Choose `inconclusive` when the surface could not be reached or the evidence is ambiguous, and say what is missing.
+
+  On re-entry, update your outputs in place using the feedback you received.

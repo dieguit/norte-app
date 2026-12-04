@@ -1,0 +1,6 @@
+instructionsFile: ../ps-investigator/instructions.md
+skills:
+- ps-worker
+- ps-principle-attack-the-premise
+- ps-principle-guard-the-context-window
+model: balanced

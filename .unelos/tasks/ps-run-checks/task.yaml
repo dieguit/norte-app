@@ -1,0 +1,8 @@
+description: "Run the project's checks and report results verbatim."
+outcomes: [pass, fail]
+instructions: |
+  If plan.md is a bug-fix plan with "Checks for this change", use its scoped check list and prerequisites. Otherwise run only the build, lint, typecheck and test commands listed in brief.md's project facts, scoped to the change when the project supports it. Do not guess commands the project does not define: a check marked unknown or missing is listed as "not available", not run and not a failure. Do not fix anything and do not retry a failure to make it pass.
+
+  Write checks.md: each command, its exit status, and the relevant output, then the checks that are not available. A listed command that fails or cannot run is a failure with the reason. Choose `pass` only when every listed command passed, else `fail`.
+
+  On re-entry, update your outputs in place using the feedback you received.

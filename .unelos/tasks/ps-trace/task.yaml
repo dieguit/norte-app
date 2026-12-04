@@ -1,0 +1,11 @@
+description: "Trace how the code in scope works: concepts, flow, locations, gotchas."
+skills:
+- ps-how
+instructions: |
+  Read brief.md. Trace the code the question is about. Write your report with: Overview, Key concepts, How it works (the flow), Where things live (file:line), Gotchas. Cite every claim.
+
+  Use `pnpm-workspace.yaml` and the relevant manifests to locate the owning workspace. For `apps/web`, read its AGENTS.md and follow the route through its feature functions and server-side code. For `apps/api`, read its AGENTS.md and follow the owning Nest module through its controller and service. If the question crosses workspaces, follow the actual imports or requests across the boundary; don't infer ownership from matching names.
+
+  Read `docs/agents/domain.md` for the domain-doc conventions. Use source and nearby tests first. Start the app only if the question needs runtime evidence; don't modify data or configuration.
+
+  On re-entry, update your outputs in place using the feedback you received.

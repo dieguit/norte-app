@@ -1,0 +1,13 @@
+description: "Reproduce the reported problem on the matching surface."
+skills:
+- ps-tdd
+- norte-bug-evidence
+outcomes: [reproduced, not-reproduced]
+instructions: |
+  Read brief.md. Identify the reported surface and suspected failing layer, then choose the smallest faithful replay using `norte-bug-evidence`. Start from the reported entry point. Record any narrower test as a separate piece of evidence.
+
+  Write repro.md: surface, exact steps or commands, sanitized observed output, expected behavior, fixture state, environment and prerequisites. Include the smallest regression test that could pin the failure. For a model-dependent bug, record the bounded replay and pass criterion. Do not edit application files.
+
+  Choose `reproduced` when you observed the reported failure at its entry point or an equivalent public boundary. If you have only lower-layer evidence for a cross-layer report, choose `not-reproduced` and record what you tried, what you observed, and what is missing.
+
+  On re-entry, update your outputs in place using the feedback you received.
