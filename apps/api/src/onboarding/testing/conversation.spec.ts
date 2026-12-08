@@ -726,6 +726,56 @@ describe('onboarding conversation transcript', () => {
     });
   });
 
+  it('falls back to top-level income fields when the model returns an empty incomes array', async () => {
+    const fake = new FakeExtractor();
+    fake.enqueue('parseIncome', {
+      offTopic: false,
+      incomes: [],
+      amount: '5000000.00',
+      label: 'Sueldo',
+      frequency: 'monthly',
+    });
+    const session = {
+      ...newSession('u', now, {}),
+      stage: 2,
+      step: 'income',
+    };
+    const queued = await say(session, 'cinco millones', deps(fake));
+    expect(queued.session.draft.incomes).toHaveLength(1);
+    expect(queued.session.draft.incomes[0].amount).toBe('5000000.00');
+    fake.choice = 0;
+    const received = await say(queued.session, 'Sí', deps(fake));
+    expect(received.session.draft.incomes[0].receivedMonth).toBe('2026-12-01');
+  });
+
+  it('reasks instead of indexing outside the income list from stale scratch', async () => {
+    const fake = new FakeExtractor();
+    fake.choice = 0;
+    const base = newSession('u', now, {});
+    const session: SessionState = {
+      ...base,
+      stage: 2,
+      step: 'income_received',
+      draft: {
+        ...base.draft,
+        incomes: [
+          {
+            key: 'salary',
+            label: 'Sueldo',
+            amount: '50000.00',
+            currency: 'ARS',
+            isFixed: true,
+            frequency: 'monthly',
+          },
+        ],
+        scratch: { incomeReceivedIndex: 9 },
+      },
+    };
+    const result = await say(session, 'sí', deps(fake));
+    expect(result.session.step).toBe('income');
+    expect(result.session.draft.incomes[0].receivedMonth).toBeUndefined();
+  });
+
   it('requires expected months for one-off income before saving', async () => {
     const fake = new FakeExtractor();
     fake.enqueue('parseIncome', {

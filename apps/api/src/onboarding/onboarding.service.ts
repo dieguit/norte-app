@@ -177,10 +177,8 @@ export class OnboardingService {
         OPENAI_API_KEY: this.config.get('OPENAI_API_KEY', { infer: true }),
         GROQ_API_KEY: this.config.get('GROQ_API_KEY', { infer: true }),
       };
-      const model =
-        this.config.get('LLM_MODEL', { infer: true }) ?? roles.extractor.model;
       this.extractor = createOnboardingExtractor(
-        resolveModel({ ...roles.extractor, model }, env, {
+        resolveModel(roles.extractor, env, {
           cacheKey: 'onboarding-extractor',
         }),
       );
@@ -226,7 +224,7 @@ export class OnboardingService {
       )
         return 'pass';
       const now = new Date();
-      const result = await machine.step(session, msg, this.deps(session, now));
+      const result = await this.stepMessage(userId, session, msg, now);
       const status = await this.persistTurn(session, result, now, msg.id);
       if (status === 'conflict') continue;
       if (status === 'already') return 'handled';
@@ -235,6 +233,37 @@ export class OnboardingService {
       return result.outcome;
     }
     throw new Error('Onboarding revision conflict after retry');
+  }
+
+  private async stepMessage(
+    userId: string,
+    session: SessionState,
+    msg: InboundMessage,
+    now: Date,
+  ): Promise<MachineResult> {
+    try {
+      return await machine.step(session, msg, this.deps(session, now));
+    } catch (error) {
+      this.logger.error(
+        `Onboarding message failed for ${userId}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      const technical =
+        error instanceof Error &&
+        /abort|network|timeout|rate.?limit|429|5\d\d|fetch failed|econn/i.test(
+          `${error.name} ${error.message}`,
+        );
+      return {
+        session,
+        replies: [
+          technical
+            ? 'Tuve un problema técnico, probá de nuevo en un ratito.'
+            : `Uy, no te entendí bien 🙈 ¿Me lo decís de otra forma?\n${machine.resumePrompt(session)[0]}`,
+        ],
+        events: [],
+        outcome: 'handled',
+      };
+    }
   }
 
   private async persistTurn(

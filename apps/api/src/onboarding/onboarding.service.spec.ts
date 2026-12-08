@@ -83,6 +83,7 @@ function fixture(initial: SessionState | null = null) {
   };
   const config = {
     OPENAI_API_KEY: 'test',
+    LLM_MODEL: 'openai-gpt-6.1-terra',
     WEB_APP_URL: 'https://app.example.test/',
     API_PUBLIC_URL: 'https://api.example.test/',
     PLAYLIST_URL: 'https://playlist.example.test/',
@@ -124,6 +125,57 @@ describe('OnboardingService', () => {
       }),
     );
     expect(post.mock.calls).toEqual([['Hola'], ['Siguiente']]);
+  });
+
+  it('consumes a failed message without applying partial machine state', async () => {
+    const initial = {
+      ...machine.newSession(user, now, {}),
+      revision: 3,
+      stage: 2,
+      step: 'income',
+    };
+    const { service, repo, post } = fixture(initial);
+    vi.mocked(machine.step).mockRejectedValueOnce(
+      new Error('Structured output validation failed'),
+    );
+    expect(await service.handle(user, [inbound], post)).toEqual({
+      consumed: [inbound.id],
+    });
+    expect(await repo.getSession()).toMatchObject({
+      revision: 4,
+      stage: 2,
+      step: 'income',
+    });
+    expect(repo.saveSession).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ stage: 2, step: 'income' }),
+      expect.objectContaining({ processedIds: [inbound.id] }),
+    );
+    expect(post).toHaveBeenLastCalledWith(
+      expect.stringContaining('Uy, no te entendí bien'),
+    );
+    expect(post).toHaveBeenLastCalledWith(
+      expect.stringContaining('Contame tu ingreso principal'),
+    );
+  });
+
+  it('uses a technical reply for extractor transport errors but consumes the message', async () => {
+    const initial = {
+      ...machine.newSession(user, now, {}),
+      revision: 1,
+      stage: 2,
+      step: 'income',
+    };
+    const { service, post } = fixture(initial);
+    vi.mocked(machine.step).mockRejectedValueOnce(
+      new Error('OpenAI request failed with status 503'),
+    );
+    expect(await service.handle(user, [inbound], post)).toEqual({
+      consumed: [inbound.id],
+    });
+    expect(post).toHaveBeenLastCalledWith(
+      'Tuve un problema técnico, probá de nuevo en un ratito.',
+    );
   });
 
   it('opens once even when link start is retried', async () => {

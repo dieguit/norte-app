@@ -27,6 +27,10 @@ import { amountConfirmation, confirmAmountPrompt } from './copy';
 
 function saveIncomes(ctx: StageContext, incomes: DraftIncome[]) {
   const { next, result, opts, scratch, summaries } = ctx;
+  if (!incomes.length) {
+    next.step = 'income';
+    return result(next, ['Contame cuánto cobrás y con qué frecuencia.']);
+  }
   const editKey = scratch(next).editingIncomeKey;
   const edit = next.draft.incomes.find((item) => item.key === editKey);
   if (edit) {
@@ -63,7 +67,11 @@ function saveIncomes(ctx: StageContext, incomes: DraftIncome[]) {
 
 function pendingIncomes(ctx: StageContext): DraftIncome[] {
   const pending = ctx.scratch(ctx.next).pendingIncome;
-  return Array.isArray(pending) ? (pending as DraftIncome[]) : [];
+  return Array.isArray(pending)
+    ? (pending.filter(
+        (item) => !!item && typeof item === 'object',
+      ) as DraftIncome[])
+    : [];
 }
 
 export function hasMissingIncomeMonths(income: DraftIncome) {
@@ -90,6 +98,10 @@ function continuePending(
     next.step = 'income_months';
     return result(next, [stagePrompt(next)]);
   }
+  if (!incomes.length) {
+    next.step = 'income';
+    return result(next, ['Contame cuánto cobrás y con qué frecuencia.']);
+  }
   if (confirmation) {
     scratch(next).incomeConfirmation = confirmation;
     next.step = 'income_confirm_amount';
@@ -98,20 +110,37 @@ function continuePending(
   return saveIncomes(ctx, incomes);
 }
 
+function validIncomeIndex(index: number, length: number) {
+  return Number.isInteger(index) && index >= 0 && index < length;
+}
+
+function parsedIncomes(x: Extracted): DraftIncome[] {
+  if (Array.isArray(x.incomes) && x.incomes.length)
+    return x.incomes as DraftIncome[];
+  return typeof x.amount === 'string' ||
+    typeof x.amount === 'number' ||
+    typeof x.label === 'string'
+    ? [x as unknown as DraftIncome]
+    : [];
+}
+
 function queueIncome(ctx: StageContext, x: Extracted) {
   const { next, scratch } = ctx;
   const pending = pendingIncomes(ctx);
   if (pending.length && next.step === 'income') {
     const index = Number(scratch(next).pendingIncomeIndex ?? 0);
-    const update = ((x.incomes as DraftIncome[] | undefined)?.[0] ??
-      x) as Partial<DraftIncome>;
+    if (!validIncomeIndex(index, pending.length)) {
+      scratch(next).pendingIncomeIndex = 0;
+      next.step = 'income';
+      return;
+    }
+    const update = (
+      Array.isArray(x.incomes) && x.incomes.length ? x.incomes[0] : x
+    ) as Partial<DraftIncome>;
     pending[index] = { ...pending[index], ...update };
     scratch(next).pendingIncome = pending;
   } else {
-    const parsed = (x.incomes as DraftIncome[] | undefined) ?? [
-      x as unknown as DraftIncome,
-    ];
-    scratch(next).pendingIncome = parsed;
+    scratch(next).pendingIncome = parsedIncomes(x);
     scratch(next).pendingIncomeIndex = 0;
   }
 }
@@ -139,37 +168,41 @@ async function handleIncomeConfirmAmount(ctx: StageContext) {
   }
 }
 
+function parseIncomeMonths(input: string, now: Date) {
+  const monthNames = [
+    'enero',
+    'febrero',
+    'marzo',
+    'abril',
+    'mayo',
+    'junio',
+    'julio',
+    'agosto',
+    'septiembre',
+    'octubre',
+    'noviembre',
+    'diciembre',
+  ];
+  const answer = normalizeOption(input);
+  const explicitYear = answer.match(/\b(20\d{2})\b/)?.[1];
+  const currentYear = now.getUTCFullYear();
+  const currentMonth = now.getUTCMonth() + 1;
+  return monthNames.flatMap((name, index) => {
+    if (!answer.includes(name)) return [];
+    const month = index + 1;
+    const year = explicitYear
+      ? Number(explicitYear)
+      : month <= currentMonth
+        ? currentYear + 1
+        : currentYear;
+    return [`${year}-${String(month).padStart(2, '0')}-01`];
+  });
+}
+
 function handleIncomeMonths(ctx: StageContext) {
   const { next, input, deps, result, scratch } = ctx;
   if (next.step === 'income_months') {
-    const monthNames = [
-      'enero',
-      'febrero',
-      'marzo',
-      'abril',
-      'mayo',
-      'junio',
-      'julio',
-      'agosto',
-      'septiembre',
-      'octubre',
-      'noviembre',
-      'diciembre',
-    ];
-    const answer = normalizeOption(input);
-    const explicitYear = answer.match(/\b(20\d{2})\b/)?.[1];
-    const currentYear = deps.now.getUTCFullYear();
-    const currentMonth = deps.now.getUTCMonth() + 1;
-    const months = monthNames.flatMap((name, index) => {
-      if (!answer.includes(name)) return [];
-      const month = index + 1;
-      const year = explicitYear
-        ? Number(explicitYear)
-        : month <= currentMonth
-          ? currentYear + 1
-          : currentYear;
-      return [`${year}-${String(month).padStart(2, '0')}-01`];
-    });
+    const months = parseIncomeMonths(input, deps.now);
     if (!months.length)
       return result(next, [
         'Decime los meses, por ejemplo: junio y diciembre.',
@@ -188,8 +221,12 @@ function handleIncomeMonths(ctx: StageContext) {
       return result(next, [ctx.summaries[2](next)]);
     }
     const index = Number(scratch(next).pendingIncomeIndex ?? 0);
+    if (!validIncomeIndex(index, pending.length))
+      return result(next, [
+        'No encontré el ingreso pendiente. Contame de nuevo.',
+      ]);
     const income = pending[index];
-    if (income) pending[index] = { ...income, expectedMonths: months };
+    pending[index] = { ...income, expectedMonths: months };
     scratch(next).pendingIncome = pending;
     const nextMissing = pending.findIndex(hasMissingIncomeMonths);
     if (nextMissing >= 0) scratch(next).pendingIncomeIndex = nextMissing;
@@ -216,6 +253,14 @@ async function handleIncomeReceived(ctx: StageContext) {
     const incomeIndex = Number(
       scratch(next).incomeReceivedIndex ?? next.draft.incomes.length - 1,
     );
+    if (
+      !Number.isInteger(incomeIndex) ||
+      incomeIndex < 0 ||
+      incomeIndex >= next.draft.incomes.length
+    ) {
+      next.step = 'income';
+      return result(next, ['Contame cuánto cobrás y con qué frecuencia.']);
+    }
     if (index === 0)
       next.draft.incomes[incomeIndex].receivedMonth =
         deps.now.toISOString().slice(0, 7) + '-01';

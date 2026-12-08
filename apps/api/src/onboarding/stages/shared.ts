@@ -102,7 +102,8 @@ function advanceDetail(
   session: SessionState,
   stagePrompt: (session: SessionState) => string,
 ): MachineResult {
-  const index = Number(draftScratch(session).detailIndex ?? 0) + 1;
+  const current = Number(draftScratch(session).detailIndex ?? 0);
+  const index = Number.isInteger(current) && current >= 0 ? current + 1 : 0;
   draftScratch(session).detailIndex = index;
   draftScratch(session).detail = undefined;
   draftScratch(session).missingDetail = undefined;

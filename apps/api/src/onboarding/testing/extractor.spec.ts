@@ -1,21 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { correctionEdits, money, month } from '../extractor';
+import { correctionEdits, parseAmount, parseMonth } from '../extractor';
 
-describe('onboarding extraction schemas', () => {
-  it('accepts only positive decimal money strings', () => {
-    expect(money.safeParse('12.50').success).toBe(true);
-    expect(money.safeParse('0').success).toBe(false);
-    expect(money.safeParse('-1.00').success).toBe(false);
-    expect(money.safeParse('1,25').success).toBe(false);
+describe('onboarding extractor sanitizers', () => {
+  it.each([
+    ['1.200.000', '1200000.00'],
+    ['1,5 M', '1500000.00'],
+    ['85 mil', '85000.00'],
+    ['5 palos por mes', '5000000.00'],
+    ['5000000 온.Value}', '5000000.00'],
+    ['0', undefined],
+    ['', undefined],
+  ])('parses amount %s', (input, expected) => {
+    expect(parseAmount(input)).toBe(expected);
   });
 
-  it('accepts only real first-of-month dates', () => {
-    expect(month.safeParse('2026-02-01').success).toBe(true);
-    expect(month.safeParse('2026-13-01').success).toBe(false);
-    expect(month.safeParse('2026-02-02').success).toBe(false);
+  it('keeps only valid first-of-month dates', () => {
+    expect(parseMonth('2026-02-01')).toBe('2026-02-01');
+    expect(parseMonth('2026-13-01')).toBeUndefined();
+    expect(parseMonth('2026-02-02')).toBeUndefined();
   });
 
-  it('requires an identified target and positive amounts for corrections', () => {
+  it('requires an identified target and key for corrections', () => {
     expect(
       correctionEdits.safeParse([
         { target: 'income', key: 'server-key', changes: { amount: '1.00' } },
@@ -24,11 +29,6 @@ describe('onboarding extraction schemas', () => {
     expect(
       correctionEdits.safeParse([
         { target: 'income', changes: { amount: '1.00' } },
-      ]).success,
-    ).toBe(false);
-    expect(
-      correctionEdits.safeParse([
-        { target: 'income', key: 'server-key', changes: { amount: '0' } },
       ]).success,
     ).toBe(false);
   });

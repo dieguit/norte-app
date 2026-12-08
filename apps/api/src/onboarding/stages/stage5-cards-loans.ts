@@ -131,7 +131,17 @@ function saveCommitments(
 ): AmbiguousMatch[] {
   const { next, scratch } = ctx;
   const commitments = Array.isArray(x.commitments)
-    ? (x.commitments as SessionState['draft']['commitments'])
+    ? (x.commitments as SessionState['draft']['commitments']).filter(
+        (item) =>
+          !!item &&
+          typeof item === 'object' &&
+          typeof item.description === 'string' &&
+          typeof item.amount === 'string' &&
+          typeof item.dueMonth === 'string' &&
+          ['statement_balance', 'installment', 'post_close'].includes(
+            item.kind,
+          ),
+      )
     : [];
   const startAt = next.draft.commitments.length;
   next.draft.commitments.push(
@@ -275,7 +285,7 @@ function savePostClose(ctx: StageContext, x: StatementResult) {
   const { next, deps, scratch } = ctx;
   const activeCardKey = scratch(next).activeCardKey;
   const cardKey = typeof activeCardKey === 'string' ? activeCardKey : '';
-  if (Array.isArray(x.commitments))
+  if (Array.isArray(x.commitments) && x.commitments.length)
     next.draft.commitments.push(
       ...(x.commitments as SessionState['draft']['commitments']).map(
         (item) => ({
@@ -331,6 +341,33 @@ async function handlePostClose(ctx: StageContext) {
   ]);
 }
 
+function validMatch(
+  current: AmbiguousMatch | undefined,
+): current is AmbiguousMatch {
+  return (
+    !!current &&
+    typeof current.description === 'string' &&
+    Array.isArray(current.categoryKeys) &&
+    Array.isArray(current.categoryNames) &&
+    current.categoryKeys.length > 0 &&
+    current.categoryKeys.length === current.categoryNames.length
+  );
+}
+
+function matchCursor(index: unknown, length: number) {
+  const cursor = Number(index ?? 0);
+  return Number.isInteger(cursor) && cursor >= 0 && cursor < length
+    ? cursor
+    : 0;
+}
+
+function askStatementStatus({ next, result }: StageContext) {
+  next.step = 'statement_status';
+  return result(next, [
+    '¿Ya pagaste el resumen o está por pagar?\n1) Ya lo pagué\n2) Está por pagar',
+  ]);
+}
+
 async function handleMatch(ctx: StageContext) {
   const {
     session,
@@ -344,14 +381,20 @@ async function handleMatch(ctx: StageContext) {
     choice,
   } = ctx;
   if (next.step === 'match') {
-    const matches = scratch(next).ambiguousMatches as {
-      description: string;
-      commitmentIndex: number;
-      categoryKeys: string[];
-      categoryNames: string[];
-    }[];
-    const cursor = Number(scratch(next).ambiguousMatchIndex ?? 0);
+    const rawMatches = scratch(next).ambiguousMatches;
+    const matches = Array.isArray(rawMatches)
+      ? (rawMatches as AmbiguousMatch[])
+      : [];
+    if (!matches.length) return askStatementStatus(ctx);
+    const cursor = matchCursor(
+      scratch(next).ambiguousMatchIndex,
+      matches.length,
+    );
     const current = matches[cursor];
+    if (!validMatch(current)) {
+      scratch(next).ambiguousMatches = [];
+      return askStatementStatus(ctx);
+    }
     const selected = await choice(
       input,
       [...current.categoryNames, 'Ninguno'],
@@ -378,10 +421,7 @@ async function handleMatch(ctx: StageContext) {
       ]);
     }
     scratch(next).ambiguousMatches = undefined;
-    next.step = 'statement_status';
-    return result(next, [
-      '¿Ya pagaste el resumen o está por pagar?\n1) Ya lo pagué\n2) Está por pagar',
-    ]);
+    return askStatementStatus(ctx);
   }
 }
 
@@ -449,11 +489,26 @@ async function handleLoanData(ctx: StageContext) {
 }
 
 async function handleLoanPaid(ctx: StageContext) {
-  const { session, next, input, deps, result, scratch, offTopic, choice } = ctx;
+  const {
+    session,
+    next,
+    input,
+    deps,
+    result,
+    scratch,
+    stagePrompt,
+    offTopic,
+    choice,
+  } = ctx;
   if (next.step === 'loan_paid') {
     const selected = await choice(input, ['Sí', 'Todavía no'], deps.extractor);
     if (selected === undefined) return result(session, [offTopic(session)]);
-    const loan = scratch(next).loan as Record<string, unknown>;
+    const rawLoan = scratch(next).loan;
+    if (!rawLoan || typeof rawLoan !== 'object') {
+      next.step = 'loan_data';
+      return result(next, [stagePrompt(next)]);
+    }
+    const loan = rawLoan as Record<string, unknown>;
     loan.paidMonth =
       selected === 0 ? deps.now.toISOString().slice(0, 7) + '-01' : undefined;
     scratch(next).loan = loan;
@@ -574,28 +629,49 @@ function saveLoan(ctx: StageContext, loan: Record<string, unknown>) {
   return result(next, ['¿Tenés otra tarjeta o préstamo?\n1) Sí\n2) No']);
 }
 
-async function handleLoanPlan(ctx: StageContext) {
-  const { session, next, msg, input, deps, result, scratch, offTopic, choice } =
+async function attachLoanPlan(ctx: StageContext) {
+  const { session, next, msg, deps, result, scratch, stagePrompt, offTopic } =
     ctx;
-  if (msg.attachments.length) {
-    const plan = await deps.extractor.parseLoanPlan(msg.attachments);
-    if (plan.offTopic) return result(session, [offTopic(session)]);
-    const loan = scratch(next).loan as Record<string, unknown>;
-    loan.paymentPlanAttached = true;
-    if (Array.isArray(plan.payments)) loan.payments = plan.payments;
-  } else if (
-    normalizeOption(input) !== 'seguir' &&
-    (await choice(input, ['Seguir'], deps.extractor)) !== 0
-  ) {
-    const selected = await choice(
-      input,
-      ['Adjuntar plan', 'Seguir'],
-      deps.extractor,
-    );
-    if (selected !== 1)
-      return result(next, ['Mandame la foto del plan o respondé “seguir”.']);
+  const plan = await deps.extractor.parseLoanPlan(msg.attachments);
+  if (plan.offTopic) return result(session, [offTopic(session)]);
+  const rawLoan = scratch(next).loan;
+  if (!rawLoan || typeof rawLoan !== 'object') {
+    next.step = 'loan';
+    return result(next, [stagePrompt(next)]);
   }
-  return saveLoan(ctx, scratch(next).loan as Record<string, unknown>);
+  const loan = rawLoan as Record<string, unknown>;
+  loan.paymentPlanAttached = true;
+  if (Array.isArray(plan.payments)) loan.payments = plan.payments;
+}
+
+async function skipsLoanPlan({ input, choice, deps }: StageContext) {
+  if (normalizeOption(input) === 'seguir') return true;
+  if ((await choice(input, ['Seguir'], deps.extractor)) === 0) return true;
+  return (
+    (await choice(input, ['Adjuntar plan', 'Seguir'], deps.extractor)) === 1
+  );
+}
+
+async function handleLoanPlan(ctx: StageContext) {
+  const { next, msg, result, scratch, stagePrompt } = ctx;
+  if (msg.attachments.length) {
+    const reply = await attachLoanPlan(ctx);
+    if (reply) return reply;
+  } else if (!(await skipsLoanPlan(ctx))) {
+    return result(next, ['Mandame la foto del plan o respondé “seguir”.']);
+  }
+  const rawLoan = scratch(next).loan;
+  if (
+    !rawLoan ||
+    typeof rawLoan !== 'object' ||
+    typeof (rawLoan as Record<string, unknown>).monthlyPayment !== 'string' ||
+    typeof (rawLoan as Record<string, unknown>).remainingInstallments !==
+      'number'
+  ) {
+    next.step = 'loan_data';
+    return result(next, [stagePrompt(next)]);
+  }
+  return saveLoan(ctx, rawLoan as Record<string, unknown>);
 }
 
 async function handleCardMore(ctx: StageContext) {

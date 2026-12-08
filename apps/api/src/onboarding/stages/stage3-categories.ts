@@ -67,7 +67,11 @@ async function handleRound(ctx: StageContext) {
     summaries,
   } = ctx;
   if (next.stage === 3) {
-    const round = Number(next.step.slice(-1)) || 1;
+    const parsedRound = Number(next.step.slice(-1));
+    const round =
+      Number.isInteger(parsedRound) && parsedRound >= 1 && parsedRound <= 3
+        ? parsedRound
+        : 1;
     const x = await deps.extractor.parseCategorySelection(input);
     if (x.offTopic) return result(session, [offTopic(session)]);
     const selected = Array.isArray(x.categories) ? x.categories : [];
