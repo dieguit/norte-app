@@ -199,6 +199,7 @@ export function createNorteAgent(
       ...(env.LLM_MODEL ? { model: env.LLM_MODEL } : {}),
     },
     env,
+    { cacheKey: 'norte-agent' },
   );
   const guard = resolveModel(
     options.guard ?? {
@@ -206,10 +207,14 @@ export function createNorteAgent(
       ...(env.LLM_GUARD_MODEL ? { model: env.LLM_GUARD_MODEL } : {}),
     },
     env,
+    { cacheKey: 'norte-guard' },
   );
   const domainModels = Object.fromEntries(
     Object.entries({ ...roles.domains, ...options.domainModels }).map(
-      ([domain, ref]) => [domain, resolveModel(ref, env)],
+      ([domain, ref]) => [
+        domain,
+        resolveModel(ref, env, { cacheKey: `norte-domain-${domain}` }),
+      ],
     ),
   );
   return new Agent({

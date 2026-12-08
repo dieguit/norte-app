@@ -1,43 +1,37 @@
 import { Logger } from '@nestjs/common';
-import { Agent } from '@mastra/core/agent';
-import { type LlmEnv, resolveModel, roles } from '../config/llm.config';
+import type { LlmEnv } from '../config/llm.config';
 
 export type Transcribe = (audio: Uint8Array | ArrayBuffer) => Promise<string>;
 
 export function createTranscriber(env: LlmEnv): Transcribe | undefined {
-  let resolved: ReturnType<typeof resolveModel>;
-  try {
-    resolved = resolveModel(roles.transcriber, env);
-  } catch (error) {
-    // Voice notes are optional; deployments without the transcriber's provider still start and keep audio as-is.
-    new Logger('Transcriber').warn(`Voice notes disabled: ${String(error)}`);
+  const apiKey = env.OPENAI_API_KEY;
+  if (!apiKey) {
+    new Logger('Transcriber').warn(
+      'Voice notes disabled: OPENAI_API_KEY is missing',
+    );
     return undefined;
   }
-  const { model, providerOptions } = resolved;
-  const agent = new Agent({
-    id: 'transcriber',
-    name: 'Transcriber',
-    instructions:
-      'Transcribí literalmente el audio, en su idioma original. Respondé sólo con la transcripción, sin comillas ni comentarios. Si no hay habla, respondé vacío.',
-    model,
-  });
   return async (audio) => {
-    const { text } = await agent.generate(
-      [
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'file',
-              data: audio,
-              // shortcut: WhatsApp sends ogg/opus, which the OpenAI-compatible converter rejects; Gemini sniffs the real format. Transcode if the model changes away from Gemini.
-              mediaType: 'audio/mpeg',
-            },
-          ],
-        },
-      ],
-      { providerOptions },
+    if (!audio.byteLength) return '';
+    if (audio.byteLength > 25_000_000)
+      throw new Error('Audio exceeds the 25 MB transcription limit');
+    const body = new FormData();
+    body.set('model', 'gpt-transcribe');
+    const bytes = audio instanceof Uint8Array ? Uint8Array.from(audio) : audio;
+    body.set('file', new Blob([bytes], { type: 'audio/ogg' }), 'voice.ogg');
+    const response = await fetch(
+      'https://api.openai.com/v1/audio/transcriptions',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}` },
+        body,
+      },
     );
+    if (!response.ok)
+      throw new Error(`OpenAI transcription failed (HTTP ${response.status})`);
+    const { text } = (await response.json()) as { text?: unknown };
+    if (typeof text !== 'string')
+      throw new Error('OpenAI transcription did not return text');
     return text.trim();
   };
 }

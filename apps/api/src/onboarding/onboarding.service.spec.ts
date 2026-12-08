@@ -82,8 +82,7 @@ function fixture(initial: SessionState | null = null) {
       .mockResolvedValue(true),
   };
   const config = {
-    LLM_BASE_URL: 'https://llm.example.test/v1',
-    LLM_API_KEY: 'test',
+    OPENAI_API_KEY: 'test',
     WEB_APP_URL: 'https://app.example.test/',
     API_PUBLIC_URL: 'https://api.example.test/',
     PLAYLIST_URL: 'https://playlist.example.test/',
@@ -108,15 +107,15 @@ describe('OnboardingService', () => {
       consumed: [inbound.id],
     });
     expect(repo.createSession).toHaveBeenCalledOnce();
-    expect(createOnboardingExtractor).toHaveBeenCalledWith(
-      expect.objectContaining({
-        model: expect.objectContaining({
-          providerId: 'omniroute',
-          modelId: 'agy/gemini-3.8-flash-low',
-          url: 'https://llm.example.test/v1',
-        }) as unknown,
-      }),
-    );
+    expect(createOnboardingExtractor).toHaveBeenCalledWith({
+      model: { id: 'openai/gpt-6-luna', apiKey: 'test' },
+      providerOptions: {
+        openai: {
+          reasoningEffort: 'low',
+          promptCacheKey: 'onboarding-extractor',
+        },
+      },
+    });
     const session = await repo.getSession();
     expect(machine.start).toHaveBeenCalledWith(
       expect.anything(),

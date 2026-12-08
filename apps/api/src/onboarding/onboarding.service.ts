@@ -178,9 +178,11 @@ export class OnboardingService {
         GROQ_API_KEY: this.config.get('GROQ_API_KEY', { infer: true }),
       };
       const model =
-        this.config.get('LLM_MODEL', { infer: true }) ?? roles.main.model;
+        this.config.get('LLM_MODEL', { infer: true }) ?? roles.extractor.model;
       this.extractor = createOnboardingExtractor(
-        resolveModel({ ...roles.main, model }, env),
+        resolveModel({ ...roles.extractor, model }, env, {
+          cacheKey: 'onboarding-extractor',
+        }),
       );
     }
     return {

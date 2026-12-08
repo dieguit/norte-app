@@ -199,6 +199,7 @@ type Results = Array<
       dbAfter?: string;
       usage?: {
         inputTokens?: number;
+        cachedInputTokens?: number;
         outputTokens?: number;
         reasoningTokens?: number;
       };
@@ -691,6 +692,11 @@ function summarize(results: Results, judgeId: string) {
     latencies[Math.max(0, Math.ceil(latencies.length * p) - 1)];
   const totals = {
     inputTokens: turns.reduce((n, t) => n + (t.usage?.inputTokens ?? 0), 0),
+    cachedInputTokens: turns.some(
+      (t) => t.usage?.cachedInputTokens !== undefined,
+    )
+      ? turns.reduce((n, t) => n + (t.usage?.cachedInputTokens ?? 0), 0)
+      : null,
     outputTokens: turns.reduce((n, t) => n + (t.usage?.outputTokens ?? 0), 0),
     reasoningTokens: turns.some((t) => t.usage?.reasoningTokens !== undefined)
       ? turns.reduce((n, t) => n + (t.usage?.reasoningTokens ?? 0), 0)

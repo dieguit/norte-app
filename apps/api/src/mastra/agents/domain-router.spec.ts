@@ -57,7 +57,12 @@ describe('domain routing', () => {
               modelId: name,
               url: 'http://localhost/v1',
             },
-            providerOptions: { openai: { reasoningEffort: 'low' } },
+            providerOptions: {
+              openai: {
+                reasoningEffort: 'low',
+                promptCacheKey: `norte-domain-${name}`,
+              },
+            },
           },
         ]),
       );
@@ -198,13 +203,13 @@ describe('domain routing', () => {
         {
           role: 'system',
           content: expect.stringMatching(
-            /^Hoy es \d{4}-\d{2}-\d{2} \(mes \d{4}-\d{2}\)/,
+            /^Skill "advice" ya cargada[^]*advice rules$/,
           ) as string,
         },
         {
           role: 'system',
           content: expect.stringMatching(
-            /^Skill "advice" ya cargada[^]*advice rules$/,
+            /^Hoy es \d{4}-\d{2}-\d{2} \(mes \d{4}-\d{2}\)/,
           ) as string,
         },
       ],
@@ -248,7 +253,7 @@ describe('domain routing', () => {
     await agent.generate('Hola', { requestContext: new RequestContext() });
     expect(observed).toEqual(['goals']);
   });
-  it('appends preloaded categories to the finances skill only', async () => {
+  it('keeps routed skills before per-user categories', async () => {
     const domains = Object.fromEntries(
       domainNames.map((name) => [
         name,
@@ -267,10 +272,14 @@ describe('domain routing', () => {
     } as unknown as Parameters<
       NonNullable<typeof processor.processInputStep>
     >[0])) as { systemMessages: { content: string }[] };
-    const [, finances, goals] = result.systemMessages.map((m) => m.content);
-    expect(finances).toContain('Categorías del usuario');
-    expect(finances).toContain('Café');
-    expect(goals).not.toContain('Categorías del usuario');
+    expect(result.systemMessages.map((m) => m.content)).toEqual([
+      expect.stringContaining('finances rules'),
+      expect.stringContaining('goals rules'),
+      expect.stringContaining('Hoy es'),
+      expect.stringContaining(
+        'Categorías del usuario (equivale a listCategories de este turno): {"expense":{"custom":["Café"]}}',
+      ),
+    ]);
   });
   it('recognizes channel user signals as the user turn', () => {
     const content = (type: string) => ({ metadata: { signal: { type } } });

@@ -217,6 +217,7 @@ export function createOnboardingExtractor(
     name: 'Norte onboarding extractor',
     model: resolved.model,
     instructions,
+    defaultOptions: { providerOptions: resolved.providerOptions },
   });
   const extract = async (
     method: string,
