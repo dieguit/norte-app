@@ -6,8 +6,8 @@ import type {
   SessionState,
 } from '../onboarding.types';
 import type { Extracted, OnboardingExtractor } from '../extractor';
-import { matchOption, numberedOptions, normalizeOption } from '../options';
-import { stageSummary } from './confirm-correct';
+import { matchOption, normalizeOption } from '../options';
+import { stageSummaries as summaries } from './copy';
 
 export type MachineDeps = {
   extractor: OnboardingExtractor;
@@ -32,10 +32,9 @@ export type StageContext = {
     name: MachineResult['events'][number]['name'],
     props?: Record<string, unknown>,
   ) => MachineResult['events'][number];
-  opts: (labels: string[]) => string;
   scratch: (session: SessionState) => Record<string, unknown>;
   stagePrompt: (session: SessionState) => string;
-  offTopic: (session: SessionState) => string;
+  offTopic: (session: SessionState) => string[];
   choice: (
     input: string,
     labels: string[],
@@ -52,6 +51,15 @@ export type StageContext = {
 };
 
 const draftScratch = (session: SessionState) => (session.draft.scratch ??= {});
+
+export function cardIdentityFromText(text: string) {
+  const match = text
+    .trim()
+    .match(
+      /^(visa|master(?:card)?|amex)\s+(?:(?:del banco|del|de la|de)\s+)?(.+)$/i,
+    );
+  return match ? { brand: match[1], bank: match[2].trim() } : undefined;
+}
 
 export const toText = (x: Extracted, key: string) =>
   typeof x[key] === 'string' || typeof x[key] === 'number'
@@ -85,17 +93,11 @@ const choice = async (
   if (matched !== undefined) return matched;
   const classified = await extractor.classifyChoice(input, labels);
   return typeof classified === 'number' &&
+    Number.isInteger(classified) &&
     classified >= 0 &&
     classified < labels.length
     ? classified
     : undefined;
-};
-
-const summaries: Record<number, (session: SessionState) => string> = {
-  2: (session) => stageSummary(2, session),
-  3: (session) => stageSummary(3, session),
-  4: (session) => stageSummary(4, session),
-  5: (session) => stageSummary(5, session),
 };
 
 function advanceDetail(
@@ -187,12 +189,11 @@ export function createStageRuntime(
   return {
     result: makeResult,
     event: makeEvent,
-    opts: (labels: string[]) => numberedOptions(labels),
     scratch: draftScratch,
     summaries,
     choice,
     offTopic: (session: SessionState) =>
-      `Primero terminemos tu punto de partida 🧭\n${stagePrompt(session)}`,
+      session.draft.lastReplies ?? [stagePrompt(session)],
     advanceDetail: (session: SessionState) =>
       advanceDetail(session, stagePrompt),
     saveDetail: (

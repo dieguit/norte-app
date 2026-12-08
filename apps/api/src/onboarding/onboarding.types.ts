@@ -97,6 +97,8 @@ export type DraftLoan = {
 
 export type Draft = {
   name?: string;
+  lastReplies?: string[];
+  summaryFx?: Money;
   confirmedStages: number[];
   incomes: DraftIncome[];
   categories: DraftCategory[];

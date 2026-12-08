@@ -1,4 +1,4 @@
-import { intro } from './copy';
+import { intro, playlist } from './copy';
 
 export function renderStage0(): string {
   return intro;
@@ -24,18 +24,14 @@ export async function onPathInput(ctx: StageContext) {
       ['Lo básico ahora', 'Todo hoy'],
       deps.extractor,
     );
-    if (selected === undefined) return result(session, [offTopic(session)]);
+    if (selected === undefined) return result(session, offTopic(session));
     next.path = selected === 0 ? 'basic' : 'full';
     next.stage = 1;
     next.step = next.draft.name ? 'transparency' : 'name';
     return result(
       next,
       [
-        ...(deps.playlistUrl
-          ? [
-              `Si querés, ponete esto de fondo 🎧 ${deps.playlistUrl} Arrancamos 👇`,
-            ]
-          : []),
+        ...(deps.playlistUrl ? [playlist(deps.playlistUrl)] : []),
         stagePrompt(next),
       ],
       [

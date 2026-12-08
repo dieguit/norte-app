@@ -1,0 +1,191 @@
+Norte: ¡Hola! Soy Norte 🧭 Vamos a armar tu punto de partida: cuánto entra, en qué se va y cuánto podés apartar para tus objetivos. Con eso armamos tu presupuesto. Para hacerlo bien, buscate un momento tranquilo, un café y tus números a mano. Tenés dos opciones: 🟢 Lo básico (unos 10 minutos): tus ingresos y tus gastos. 🔵 Todo hoy: lo básico y además tus tarjetas y préstamos. Para esto tené a mano el último resumen de cada tarjeta y los datos de tus préstamos.
+1) Lo básico ahora
+2) Todo hoy
+
+Usuario: Lo básico ahora
+
+Norte: Si querés, ponete esto de fondo 🎧 https://norte.example/r/playlist Arrancamos 👇
+
+Norte: ¿Cómo te llamo?
+
+Usuario: Ana
+
+Norte: Antes de arrancar, algo importante: hoy Norte no se conecta a tu banco ni a tus tarjetas. Trabaja con lo que vos le contás, y nadie puede mover tu plata desde acá. Cuanto más real sea lo que cargues, más útil va a ser lo que te devolvemos. No hay números buenos ni malos y nadie te juzga: la idea es que hagas foco y llegues a lo que te propusiste.
+1) Entendido, sigamos
+
+Usuario: Entendido, sigamos
+
+Norte: Empecemos por lo que entra 💰 Contame tu ingreso principal: cuánto cobrás en mano por mes, qué día y si es fijo o cambia. Ejemplo: "1.200.000, el 5 de cada mes, fijo"
+
+Usuario: 1.200.000, el 5 de cada mes, fijo
+
+Norte: ¿Ya cobraste este mes?
+1) Sí
+2) Todavía no
+
+Usuario: Sí
+
+Norte: ¿Tenés algún otro ingreso? Por ejemplo: un alquiler que cobrás, honorarios, changas, aguinaldo, bonos, una cuota alimentaria.
+1) No, es el único
+2) Sí, sumar otro
+
+Usuario: Sí, sumar otro
+
+Norte: Contame cuánto, cuándo y si es fijo o cambia.
+
+Usuario: Alquiler de un depto, 150.000, variable
+
+Norte: ¿Ya cobraste este mes?
+1) Sí
+2) Todavía no
+
+Usuario: Todavía no
+
+Norte: ¿Tenés algún otro ingreso? Por ejemplo: un alquiler que cobrás, honorarios, changas, aguinaldo, bonos, una cuota alimentaria.
+1) No, es el único
+2) Sí, sumar otro
+
+Usuario: Sí, sumar otro
+
+Norte: Contame cuánto, cuándo y si es fijo o cambia.
+
+Usuario: Aguinaldo de 600.000
+
+Norte: ¿En qué meses cobrás ese ingreso?
+
+Usuario: Junio y diciembre
+
+Norte: ¿Tenés algún otro ingreso? Por ejemplo: un alquiler que cobrás, honorarios, changas, aguinaldo, bonos, una cuota alimentaria.
+1) No, es el único
+2) Sí, sumar otro
+
+Usuario: Todavía no
+
+Norte: ¿Tenés algún otro ingreso? Por ejemplo: un alquiler que cobrás, honorarios, changas, aguinaldo, bonos, una cuota alimentaria.
+1) No, es el único
+2) Sí, sumar otro
+
+Usuario: No, es el único
+
+Norte: En total te entran $1.350.000 por mes: · Sueldo: $1.200.000, el día 5, fijo · Alquiler de un depto: $150.000, variable Más aguinaldo en junio y diciembre. ¿Está bien?
+1) Sí
+2) Corregir
+
+Usuario: Sí
+
+Norte: Ahora vamos con lo que sale 💸 Primero elegimos tus categorías y después les ponemos números. Con esto armamos tu presupuesto. Te voy a mostrar listas. Respondé con los números de las que tengas (ejemplo: 1, 3, 4). Si falta alguna, escribila.
+
+Norte: Ronda 1 — 🔒 Lo que sí o sí tenés que pagar
+Empecemos por lo que no se negocia: lo que pagás sí o sí, según tu vida.
+1) Alquiler o hipoteca
+2) Expensas
+3) Colegio o universidad
+4) Prepaga u obra social
+5) Seguros
+6) Cuota de un préstamo
+7) Impuestos
+8) Cuidado de personas (niñera, cuidado de un familiar)
+
+Usuario: 4
+
+Norte: Ronda 2 — 🔽 Lo que podés reducir con tus decisiones
+Ahora, gastos que no podés dejar pero sí achicar con tus decisiones. Por ejemplo, el súper: no es lo mismo comprar en el almacén del barrio que en un mayorista, o cambiar de marca. Elegí solo las que son parte de tu vida: esto es a tu medida, para ayudarte a vos.
+1) Súper y almacén
+2) Servicios (luz, gas, agua, internet, celular)
+3) Transporte (nafta, SUBE, cochera)
+4) Hijos (ropa, actividades, útiles)
+5) Mascotas
+6) Farmacia
+7) Hogar y limpieza
+
+Usuario: 1
+
+Norte: Ronda 3 — ✂️ Tus gustitos (sé sincero 😉)
+Y por último, los gustitos: lo que disfrutás y que, si hiciera falta, podrías cortar. Marcá solo los tuyos, así el presupuesto tiene sentido para vos.
+1) Salidas y delivery
+2) Ropa y cuidado personal
+3) Suscripciones (streaming, apps)
+4) Deporte y hobbies
+5) Viajes y escapadas
+6) Regalos
+7) Compras online y caprichos
+
+Usuario: 1 y Cerámica
+
+Norte: Tus categorías: 🔒 Prepaga u obra social · 🔽 Súper y almacén · ✂️ Salidas y delivery, Cerámica. ¿Así?
+1) Sí
+2) Corregir
+
+Usuario: Sí
+
+Norte: Ahora les ponemos números. Te voy a nombrar cada categoría y me contás cuánto, cada cuánto y cómo la pagás.
+
+Norte: 🔒 Prepaga u obra social (lo que sí o sí pagás): ¿cuánto y cómo la pagás? Ejemplo: "85 mil por mes, débito automático de la Visa"
+
+Usuario: 520.000 por débito
+
+Norte: 🔽 Súper y almacén (reducible): ¿cuánto se te va más o menos por mes, y cómo lo pagás?
+
+Usuario: 366.666,67 por transferencia
+
+Norte: ¿Querés ponerle un máximo por mes?
+1) Así está bien
+2) Bajar 10 %
+3) Otro número
+
+Usuario: Bajar 10 %
+
+Norte: ✂️ Salidas y delivery (gustito): ¿cuánto se te va más o menos por mes, y cómo lo pagás?
+
+Usuario: 60.000 en efectivo
+
+Norte: ¿Querés ponerle un máximo por mes?
+1) Así está bien
+2) Bajar 10 %
+3) Otro número
+
+Usuario: Así está bien
+
+Norte: ✂️ Cerámica (gustito): ¿cuánto se te va más o menos por mes, y cómo lo pagás?
+
+Usuario: 140.000 por transferencia
+
+Norte: ¿Querés ponerle un máximo por mes?
+1) Así está bien
+2) Bajar 10 %
+3) Otro número
+
+Usuario: Así está bien
+
+Norte: 🔒 $520.000 · 🔽 $330.000 · ✂️ $200.000. ¿Está bien?
+1) Sí
+2) Corregir
+
+Usuario: Sí
+
+Norte: Antes de cerrar: ¿seguro que no te olvidaste de nada? Esto va a ser la base de tus presupuestos y de tus proyectos. Pensá también en compromisos que no son de todos los meses pero que ya conocés: patente, seguro anual, matrícula del colegio, impuestos anuales. Si los sabés, sumalos; si no, seguimos.
+1) Está todo
+2) Me falta algo
+
+Usuario: Está todo
+
+Norte: Esta es tu foto de hoy 📸
+Entra: $1.350.000
+🔒 Lo que sí o sí pagás: $520.000
+🔽 Lo que podés reducir (máximo): $330.000
+✂️ Tus gustitos (máximo): $200.000
+Te quedan $300.000 por mes para tus objetivos. Es una foto de tu punto de partida. Con lo que vayas cargando día a día la vamos a ir afinando, y siempre la podés actualizar. ¿La tomamos como tu punto de partida?
+1) Sí, es mi punto de partida
+2) Quiero ajustar algo
+
+Usuario: Sí, es mi punto de partida
+
+Norte: ¡Listo tu punto de partida! 🧭 Ya podés ver todo en tu tablero: https://norte.example/app ¿Para qué querés usar esos $300.000? Carguemos tu primer objetivo.
+1) Cargar objetivo
+2) Más tarde
+
+[Al día siguiente]
+
+Norte: ¿Cargamos tus tarjetas? Tené a mano el resumen
+1) Ahora
+2) Más tarde

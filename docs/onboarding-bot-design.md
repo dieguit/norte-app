@@ -91,7 +91,7 @@ interface OnboardingService {
 - Persist (session + outbox) first, then deliver; on delivery success remove from outbox and set `last_prompt_at`. Cron retries undelivered outbox. Money writes happen only in `publish*` tx, guarded by revision/unique, so replays are safe.
 - Lazy init: first linked inbound with no session creates it (link-time `start` is best-effort).
 - Each stage: `enter(ctx) -> replies`, `onInput(ctx, input) -> MachineResult`. Shared confirm step: summary + `1) Sí 2) Corregir`. Corregir → free text → `extractor.applyCorrection` → re-show summary.
-- Off-topic (extractor flag) or slash commands while routed to onboarding → "Primero terminemos tu punto de partida 🧭" + repeat current prompt.
+- Off-topic input, unmatched choices, slash commands, unexpected attachments and non-transport extraction failures → repeat the last messages for the current step verbatim.
 - "1) Seguimos" after a nudge replays the interrupted prompt.
 
 ## Extractor (LLM)

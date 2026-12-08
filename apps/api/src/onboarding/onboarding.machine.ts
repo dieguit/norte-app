@@ -6,6 +6,14 @@ import type {
 } from './onboarding.types';
 import { normalizeOption } from './options';
 import { renderStep } from './stages';
+import {
+  cardsDeclined,
+  cardsOffer,
+  idleReminder,
+  retryReminder,
+  stageSummaries,
+} from './stages/copy';
+import { isReplayable } from './stages/copy';
 import { onCommonInput } from './stages/confirm-correct';
 import type { MachineDeps, StageContext } from './stages/shared';
 import { createStageRuntime } from './stages/shared';
@@ -36,12 +44,18 @@ function createResult(
   replies: string[] = [],
   extra: Partial<MachineResult> = {},
 ): MachineResult {
+  return { session, replies, events: [], outcome: 'handled', ...extra };
+}
+
+function rememberReplies(result: MachineResult): MachineResult {
+  if (!result.replies.length) return result;
+  const { session, replies } = result;
   return {
-    session,
-    replies,
-    events: [],
-    outcome: 'handled',
-    ...extra,
+    ...result,
+    session: {
+      ...session,
+      draft: { ...session.draft, lastReplies: replies.filter(isReplayable) },
+    },
   };
 }
 
@@ -85,14 +99,17 @@ export function start(
   deps: MachineDeps,
 ): Promise<MachineResult> {
   void deps;
-  return Promise.resolve({
-    ...createResult(session, [prompt(session)]),
-    events: [{ name: 'invitacion_enviada' }],
-  });
+  return Promise.resolve(
+    rememberReplies({
+      ...createResult(session, [prompt(session)]),
+      events: [{ name: 'invitacion_enviada' }],
+    }),
+  );
 }
 
 export function resumePrompt(session: SessionState): string[] {
-  return [prompt(session)];
+  if (session.cardsOffer === 'sent') return [cardsOffer];
+  return session.draft.lastReplies ?? [prompt(session)];
 }
 
 export function cronText(
@@ -100,9 +117,9 @@ export function cronText(
   session: SessionState,
 ): string {
   void session;
-  if (kind === 'idle') return '¿Seguimos donde quedamos? 1) Seguimos';
-  if (kind === 'retry') return 'Retomamos donde quedamos.';
-  return '¿Cargamos tus tarjetas y préstamos? Tené a mano el resumen.\n1) Ahora\n2) Más tarde';
+  if (kind === 'idle') return idleReminder;
+  if (kind === 'retry') return retryReminder;
+  return cardsOffer;
 }
 
 export function openCardsFollowup(
@@ -116,7 +133,7 @@ export function openCardsFollowup(
   next.stage = 5;
   next.step = 'card';
   next.cardsOffer = 'accepted';
-  return Promise.resolve(createResult(next, [prompt(next)]));
+  return Promise.resolve(rememberReplies(createResult(next, [prompt(next)])));
 }
 
 function contextFor(
@@ -151,7 +168,7 @@ async function cardsOfferReply(
   if (selected === 1 || normalizeOption(input) === 'mas tarde') {
     const next = clone(session);
     next.cardsOffer = 'declined';
-    return createResult(next, ['Dale, cuando quieras lo retomamos.']);
+    return createResult(next, [cardsDeclined]);
   }
   return createResult(session, [], { outcome: 'pass' });
 }
@@ -162,23 +179,54 @@ export async function step(
   deps: MachineDeps,
 ): Promise<MachineResult> {
   const input = msg.text.trim();
-  if (
-    session.nudgeCount > 0 &&
-    ['1', 'seguimos'].includes(normalizeOption(input))
-  )
+  if (shouldRepeat(session, msg, input))
     return createResult(session, resumePrompt(session));
-  if (input.startsWith('/'))
-    return createResult(session, [
-      `Primero terminemos tu punto de partida 🧭\n${prompt(session)}`,
-    ]);
   const offer = await cardsOfferReply(session, input, deps);
   if (offer) return offer;
   const next = clone(session);
   const context = contextFor(session, next, msg, input, deps);
-  const common = await onCommonInput(context);
-  if (common) return common;
-  return (
+  const result =
+    (await onCommonInput(context)) ??
     (await handlers[next.stage]?.(context)) ??
-    createResult(next, [prompt(next)])
+    createResult(next, [prompt(next)]);
+  if (result.session === session) return result;
+  await refreshSummary(result, deps);
+  return rememberReplies(result);
+}
+
+function shouldRepeat(
+  session: SessionState,
+  msg: InboundMessage,
+  input: string,
+) {
+  if (input.startsWith('/')) return true;
+  if (msg.attachments.length)
+    return (
+      session.stage !== 5 ||
+      !['card', 'post_close', 'loan_plan'].includes(session.step)
+    );
+  return (
+    session.nudgeCount > 0 && ['1', 'seguimos'].includes(normalizeOption(input))
   );
+}
+
+async function refreshSummary(
+  { session, replies }: MachineResult,
+  deps: MachineDeps,
+) {
+  if (session.step !== 'confirm_stage') return;
+  const { draft, stage } = session;
+  const summarize = stageSummaries[stage];
+  if (!summarize || replies.at(-1) !== summarize(session)) return;
+  const foreignCurrency = [
+    ...draft.incomes,
+    ...draft.details,
+    ...draft.commitments,
+  ].some((item) => item.currency === 'USD');
+  if (stage !== 3 && foreignCurrency)
+    draft.summaryFx = (await deps.fx.usdArs()) ?? undefined;
+  replies[replies.length - 1] = summarize({
+    ...session,
+    lastInboundAt: deps.now,
+  });
 }

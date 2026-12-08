@@ -1,10 +1,9 @@
 import type { SessionState } from '../onboarding.types';
-import { numberedOptions } from '../options';
-import { categoryRounds } from './copy';
+import { categoryRound, categoryRounds } from './copy';
 
 export function renderStage3(session: SessionState): string {
   const round = Number(session.step.match(/\d/)?.[0] ?? 1);
-  return `Ronda ${round}: elegí las categorías que tengas con sus números. Si falta alguna, escribila.\n${numberedOptions([...categoryRounds[Math.min(2, Math.max(0, round - 1))]])}`;
+  return categoryRound(Math.min(2, Math.max(0, round - 1)));
 }
 
 import { randomUUID } from 'node:crypto';
@@ -73,7 +72,7 @@ async function handleRound(ctx: StageContext) {
         ? parsedRound
         : 1;
     const x = await deps.extractor.parseCategorySelection(input);
-    if (x.offTopic) return result(session, [offTopic(session)]);
+    if (x.offTopic) return result(session, offTopic(session));
     const selected = Array.isArray(x.categories) ? x.categories : [];
     const list = categoryRounds[round - 1];
     addSelectedCategories(ctx, selected, round, list);

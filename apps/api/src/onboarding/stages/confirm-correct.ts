@@ -2,35 +2,16 @@ import type { SessionState } from '../onboarding.types';
 import { randomUUID } from 'node:crypto';
 import type { MachineResult } from '../onboarding.types';
 import { correctionEdits } from '../extractor';
-import { numberedOptions } from '../options';
 import type { StageContext } from './shared';
 import { hasMissingIncomeMonths } from './stage2-income';
-
-const confirmOptions = ['Sí', 'Corregir'];
-
-export function stageSummary(stage: number, session: SessionState): string {
-  switch (stage) {
-    case 2:
-      return `En total te entran ${session.draft.incomes.map((item) => `${item.label}: ${item.amount} ${item.currency}`).join(' · ')}. ¿Está bien?\n${numberedOptions(confirmOptions)}`;
-    case 3:
-      return `Tus categorías: ${session.draft.categories.map((item) => `${item.level}: ${item.name}`).join(' · ') || 'ninguna'}. ¿Así?\n${numberedOptions(confirmOptions)}`;
-    case 4:
-      return `Tus gastos: ${
-        session.draft.details
-          .map((item) => {
-            const category = session.draft.categories.find(
-              (candidate) => candidate.key === item.categoryKey,
-            );
-            return `${category?.name ?? 'Gasto'}: ${item.occurrenceAmount ?? 'pendiente'} ${item.currency}`;
-          })
-          .join(' · ') || 'ninguno'
-      }. ¿Está bien?\n${numberedOptions(confirmOptions)}`;
-    case 5:
-      return `Tarjetas: ${session.draft.cards.map((item) => `${item.brand} ${item.bank}`).join(' · ') || 'ninguna'}; compromisos: ${session.draft.commitments.map((item) => `${item.description}: ${item.amount} ${item.currency}`).join(' · ') || 'ninguno'}; préstamos: ${session.draft.loans.map((item) => `${item.label ?? 'Préstamo'}: ${item.monthlyPayment} ${item.currency}`).join(' · ') || 'ninguno'}. ¿Está bien?\n${numberedOptions(confirmOptions)}`;
-    default:
-      return '';
-  }
-}
+import {
+  cardsLoaded,
+  categoriesIntro,
+  clarification,
+  confirmOptions,
+  correctedIncomeMonths,
+  detailsIntro,
+} from './copy';
 
 function startClose(ctx: StageContext, events: MachineResult['events']) {
   ctx.scratch(ctx.next).returnToStage6 = false;
@@ -54,52 +35,35 @@ function transitionConfirmedStage(
     next.step = 'round1';
     return ctx.result(
       next,
-      [
-        'Ahora vamos con lo que sale 💸 Primero elegimos tus categorías y después les ponemos números.\n' +
-          ctx.stagePrompt(next),
-      ],
+      [categoriesIntro, ctx.stagePrompt(next)],
       [...events, ctx.event('etapa_iniciada', { stage: 3 })],
     );
   }
   if (next.stage === 3) {
     next.stage = 4;
-    next.step = 'detail';
+    next.step = next.draft.categories.length ? 'detail' : 'confirm_stage';
     ctx.scratch(next).detailIndex = 0;
     return ctx.result(
       next,
-      [ctx.stagePrompt(next)],
+      [detailsIntro, ctx.stagePrompt(next)],
       [...events, ctx.event('etapa_iniciada', { stage: 4 })],
     );
   }
-  if (next.stage === 4) {
-    next.stage = next.path === 'full' ? 5 : 6;
-    next.step = next.stage === 5 ? 'card' : 'missing_check';
+  if (next.stage === 4 && next.path === 'full') {
+    next.stage = 5;
+    next.step = 'card';
     return ctx.result(
       next,
       [ctx.stagePrompt(next)],
-      [...events, ctx.event('etapa_iniciada', { stage: next.stage })],
+      [...events, ctx.event('etapa_iniciada', { stage: 5 })],
     );
   }
-  if (next.stage === 5) {
-    if (next.mode === 'cards_followup') {
-      next.status = 'completed';
-      next.completedAt = ctx.deps.now;
-      return ctx.result(
-        next,
-        ['Listo, ya cargué tus tarjetas y préstamos.'],
-        events,
-        { publish: 'cards' },
-      );
-    }
-    next.stage = 6;
-    next.step = 'missing_check';
-    return ctx.result(
-      next,
-      [ctx.stagePrompt(next)],
-      [...events, ctx.event('etapa_iniciada', { stage: 6 })],
-    );
+  if (next.stage === 5 && next.mode === 'cards_followup') {
+    next.status = 'completed';
+    next.completedAt = ctx.deps.now;
+    return ctx.result(next, [cardsLoaded], events, { publish: 'cards' });
   }
-  return undefined;
+  return startClose(ctx, events);
 }
 
 async function confirmStage(ctx: StageContext) {
@@ -107,9 +71,9 @@ async function confirmStage(ctx: StageContext) {
   const selected = await ctx.choice(input, confirmOptions, deps.extractor);
   if (selected === 1) {
     next.step = 'correction';
-    return ctx.result(next, ['¿Qué querés corregir?']);
+    return ctx.result(next, [clarification.correction]);
   }
-  if (selected !== 0) return ctx.result(session, [ctx.offTopic(session)]);
+  if (selected !== 0) return ctx.result(session, ctx.offTopic(session));
   if (!next.draft.confirmedStages.includes(next.stage))
     next.draft.confirmedStages.push(next.stage);
   return transitionConfirmedStage(ctx, [
@@ -185,9 +149,7 @@ function requestCorrectedIncomeMonths(ctx: StageContext) {
   if (!income) return;
   ctx.scratch(next).correctionIncomeKey = income.key;
   next.step = 'income_months';
-  return ctx.result(next, [
-    `Para guardar la corrección de ${income.label}, ¿en qué meses cobrás ese ingreso?`,
-  ]);
+  return ctx.result(next, [correctedIncomeMonths(income.label)]);
 }
 
 function correctionSummary(ctx: StageContext, partial: boolean) {
@@ -196,12 +158,7 @@ function correctionSummary(ctx: StageContext, partial: boolean) {
   const summary = ctx.summaries[next.stage]?.(next) ?? ctx.stagePrompt(next);
   return ctx.result(
     next,
-    partial
-      ? [
-          'Apliqué los cambios identificados; alguno no coincidió con un dato cargado.',
-          summary,
-        ]
-      : [summary],
+    partial ? [clarification.partialCorrection, summary] : [summary],
     [ctx.event('etapa_corregida', { stage: next.stage })],
   );
 }
@@ -221,6 +178,8 @@ async function correctStage(ctx: StageContext) {
       loans: next.draft.loans,
     },
   });
+  if (corrected.offTopic)
+    return ctx.result(ctx.session, ctx.offTopic(ctx.session));
   const edits = correctionEdits.safeParse(corrected.edits);
   const applied = edits.success
     ? edits.data.reduce(
@@ -228,10 +187,7 @@ async function correctStage(ctx: StageContext) {
         0,
       )
     : 0;
-  if (!applied)
-    return ctx.result(next, [
-      'No pude identificar qué dato cambiar. Decime qué ingreso, gasto, tarjeta o préstamo querés corregir.',
-    ]);
+  if (!applied) return ctx.result(next, [clarification.unmatchedCorrection]);
   const requestMonths = requestCorrectedIncomeMonths(ctx);
   if (requestMonths) return requestMonths;
   return correctionSummary(ctx, edits.success && applied < edits.data.length);

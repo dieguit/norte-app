@@ -437,7 +437,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await service.runCron(new Date(offerAt), send);
         expect(send).toHaveBeenCalledExactlyOnceWith(
           userId,
-          expect.stringMatching(/tarjetas y préstamos/i),
+          expect.stringContaining(
+            '¿Cargamos tus tarjetas? Tené a mano el resumen',
+          ),
         );
         expect(await repo.getSession(userId)).toMatchObject({
           cardsOffer: 'sent',
@@ -491,7 +493,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
           'ninguna',
           'ninguna',
           'ninguna',
-          '1',
           '1',
           '1',
           'resumen',

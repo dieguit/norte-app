@@ -1,21 +1,18 @@
 import type { SessionState } from '../onboarding.types';
-import { numberedOptions } from '../options';
 
 export function renderStage2(session: SessionState): string {
   if (session.step === 'income_confirm_amount') {
     const question = session.draft.scratch?.incomeConfirmation as
       { question?: string } | undefined;
-    return `${question?.question ?? '¿Confirmás este monto?'}\n1) Sí, está bien\n2) Corregir`;
+    return confirmAmountPrompt(
+      question?.question ?? clarification.confirmAmount,
+    );
   }
-  if (session.step === 'income')
-    return 'Empecemos por lo que entra 💰 Contame tu ingreso principal: cuánto cobrás en mano por mes, qué día y si es fijo o cambia.';
-  if (session.step === 'income_received')
-    return `¿Ya cobraste este mes?\n${numberedOptions(['Sí', 'Todavía no'])}`;
-  if (session.step === 'income_months')
-    return '¿En qué meses cobrás ese ingreso?';
-  if (session.step === 'income_more')
-    return `¿Algún otro ingreso? Por ejemplo, alquiler, honorarios, changas, aguinaldo o bonos.\n${numberedOptions(['No, es el único', 'Sí, sumar otro'])}`;
-  return 'Contame cuánto, cuándo y si es fijo o cambia.';
+  if (session.step === 'income') return incomeIntro;
+  if (session.step === 'income_received') return incomeReceived;
+  if (session.step === 'income_months') return clarification.incomeMonths;
+  if (session.step === 'income_more') return incomeMore;
+  return clarification.otherIncome;
 }
 
 import { randomUUID } from 'node:crypto';
@@ -23,13 +20,21 @@ import type { DraftIncome } from '../onboarding.types';
 import type { Extracted } from '../extractor';
 import { normalizeOption } from '../options';
 import type { StageContext } from './shared';
-import { amountConfirmation, confirmAmountPrompt } from './copy';
+import {
+  amountConfirmation,
+  clarification,
+  confirmAmountPrompt,
+  incomeIntro,
+  incomeMore,
+  incomeReceived,
+  namedIncomeReceived,
+} from './copy';
 
 function saveIncomes(ctx: StageContext, incomes: DraftIncome[]) {
-  const { next, result, opts, scratch, summaries } = ctx;
+  const { next, result, scratch, summaries } = ctx;
   if (!incomes.length) {
     next.step = 'income';
-    return result(next, ['Contame cuánto cobrás y con qué frecuencia.']);
+    return result(next, [clarification.incomeFrequency]);
   }
   const editKey = scratch(next).editingIncomeKey;
   const edit = next.draft.incomes.find((item) => item.key === editKey);
@@ -47,6 +52,11 @@ function saveIncomes(ctx: StageContext, incomes: DraftIncome[]) {
     next.step = 'confirm_stage';
     return result(next, [summaries[2](next)]);
   }
+  return appendIncomes(ctx, incomes);
+}
+
+function appendIncomes(ctx: StageContext, incomes: DraftIncome[]) {
+  const { next, result, scratch } = ctx;
   const start = next.draft.incomes.length;
   for (const item of incomes)
     next.draft.incomes.push({
@@ -58,11 +68,25 @@ function saveIncomes(ctx: StageContext, incomes: DraftIncome[]) {
       isFixed: item.isFixed ?? true,
       frequency: item.frequency ?? 'monthly',
     });
-  scratch(next).incomeReceivedIndex = start;
+  const firstMonthly = nextMonthlyIncome(next.draft.incomes, start);
+  if (firstMonthly < 0) {
+    next.step = 'income_more';
+    return result(next, [ctx.stagePrompt(next)]);
+  }
+  scratch(next).incomeReceivedIndex = firstMonthly;
   next.step = 'income_received';
   return result(next, [
-    `¿Ya cobraste este mes?\n${opts(['Sí', 'Todavía no'])}`,
+    firstMonthly === start
+      ? incomeReceived
+      : namedIncomeReceived(next.draft.incomes[firstMonthly].label),
   ]);
+}
+
+// "¿Ya cobraste este mes?" only makes sense for monthly incomes; aguinaldo/bonos have their own months.
+function nextMonthlyIncome(incomes: DraftIncome[], from: number) {
+  return incomes.findIndex(
+    (income, index) => index >= from && income.frequency === 'monthly',
+  );
 }
 
 function pendingIncomes(ctx: StageContext): DraftIncome[] {
@@ -92,7 +116,7 @@ function continuePending(
   if (missingAmount >= 0) {
     scratch(next).pendingIncomeIndex = missingAmount;
     next.step = 'income';
-    return result(next, ['¿Cuánto cobrás normalmente por mes?']);
+    return result(next, [clarification.incomeAmount]);
   }
   if (incomes.some(hasMissingIncomeMonths)) {
     next.step = 'income_months';
@@ -100,7 +124,7 @@ function continuePending(
   }
   if (!incomes.length) {
     next.step = 'income';
-    return result(next, ['Contame cuánto cobrás y con qué frecuencia.']);
+    return result(next, [clarification.incomeFrequency]);
   }
   if (confirmation) {
     scratch(next).incomeConfirmation = confirmation;
@@ -149,7 +173,7 @@ async function handleIncome(ctx: StageContext) {
   const { session, next, input, deps, result, offTopic } = ctx;
   if (next.step !== 'income' && next.step !== 'income_more_item') return;
   const x = await deps.extractor.parseIncome(input);
-  if (x.offTopic) return result(session, [offTopic(session)]);
+  if (x.offTopic) return result(session, offTopic(session));
   queueIncome(ctx, x);
   return continuePending(ctx, x.confirmAmount);
 }
@@ -158,10 +182,10 @@ async function handleIncomeConfirmAmount(ctx: StageContext) {
   const { session, next, result, scratch, offTopic } = ctx;
   if (next.step === 'income_confirm_amount') {
     const selected = await amountConfirmation(ctx);
-    if (selected === undefined) return result(session, [offTopic(session)]);
+    if (selected === undefined) return result(session, offTopic(session));
     if (selected === 1) {
       next.step = 'income';
-      return result(next, ['Decime el monto correcto.']);
+      return result(next, [clarification.correctAmount]);
     }
     scratch(next).incomeConfirmation = undefined;
     return continuePending(ctx);
@@ -200,20 +224,17 @@ function parseIncomeMonths(input: string, now: Date) {
 }
 
 function handleIncomeMonths(ctx: StageContext) {
-  const { next, input, deps, result, scratch } = ctx;
+  const { session, next, input, deps, result, scratch, offTopic } = ctx;
   if (next.step === 'income_months') {
     const months = parseIncomeMonths(input, deps.now);
-    if (!months.length)
-      return result(next, [
-        'Decime los meses, por ejemplo: junio y diciembre.',
-      ]);
+    if (!months.length) return result(session, offTopic(session));
     const pending = pendingIncomes(ctx);
     const correctionKey = scratch(next).correctionIncomeKey;
     if (typeof correctionKey === 'string') {
       const income = next.draft.incomes.find(
         (item) => item.key === correctionKey,
       );
-      if (!income) return result(next, ['No encontré el ingreso a corregir.']);
+      if (!income) return result(next, [clarification.incomeNotFound]);
       income.expectedMonths = months;
       scratch(next).correctionIncomeKey = undefined;
       scratch(next).pendingIncome = undefined;
@@ -222,9 +243,7 @@ function handleIncomeMonths(ctx: StageContext) {
     }
     const index = Number(scratch(next).pendingIncomeIndex ?? 0);
     if (!validIncomeIndex(index, pending.length))
-      return result(next, [
-        'No encontré el ingreso pendiente. Contame de nuevo.',
-      ]);
+      return result(next, [clarification.pendingIncomeNotFound]);
     const income = pending[index];
     pending[index] = { ...income, expectedMonths: months };
     scratch(next).pendingIncome = pending;
@@ -241,7 +260,6 @@ async function handleIncomeReceived(ctx: StageContext) {
     input,
     deps,
     result,
-    opts,
     scratch,
     stagePrompt,
     offTopic,
@@ -249,7 +267,7 @@ async function handleIncomeReceived(ctx: StageContext) {
   } = ctx;
   if (next.step === 'income_received') {
     const index = await choice(input, ['Sí', 'Todavía no'], deps.extractor);
-    if (index === undefined) return result(session, [offTopic(session)]);
+    if (index === undefined) return result(session, offTopic(session));
     const incomeIndex = Number(
       scratch(next).incomeReceivedIndex ?? next.draft.incomes.length - 1,
     );
@@ -259,15 +277,16 @@ async function handleIncomeReceived(ctx: StageContext) {
       incomeIndex >= next.draft.incomes.length
     ) {
       next.step = 'income';
-      return result(next, ['Contame cuánto cobrás y con qué frecuencia.']);
+      return result(next, [clarification.incomeFrequency]);
     }
     if (index === 0)
       next.draft.incomes[incomeIndex].receivedMonth =
         deps.now.toISOString().slice(0, 7) + '-01';
-    if (incomeIndex + 1 < next.draft.incomes.length) {
-      scratch(next).incomeReceivedIndex = incomeIndex + 1;
+    const following = nextMonthlyIncome(next.draft.incomes, incomeIndex + 1);
+    if (following >= 0) {
+      scratch(next).incomeReceivedIndex = following;
       return result(next, [
-        `¿Ya cobraste este mes por ${next.draft.incomes[incomeIndex + 1].label}?\n${opts(['Sí', 'Todavía no'])}`,
+        namedIncomeReceived(next.draft.incomes[following].label),
       ]);
     }
     next.step = 'income_more';
@@ -284,10 +303,10 @@ async function handleIncomeMore(ctx: StageContext) {
       ['No, es el único', 'Sí, sumar otro'],
       deps.extractor,
     );
-    if (index === undefined) return result(session, [offTopic(session)]);
+    if (index === undefined) return result(session, offTopic(session));
     if (index === 1) {
       next.step = 'income_more_item';
-      return result(next, ['Contame cuánto, cuándo y si es fijo o cambia.']);
+      return result(next, [ctx.stagePrompt(next)]);
     }
     next.step = 'confirm_stage';
     return result(next, [summaries[2](next)]);

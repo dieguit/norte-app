@@ -7,6 +7,8 @@ describe('numbered options', () => {
       '1) Lo básico ahora\n2) Todo hoy',
     );
     expect(matchOption('1)', ['Ahora', 'Más tarde'])).toBe(0);
+    expect(matchOption('2) Más tarde', ['Ahora', 'Más tarde'])).toBe(1);
+    expect(matchOption('1 café 3500', ['Ahora', 'Más tarde'])).toBeUndefined();
     expect(matchOption('MAS TARDE 🌙', ['Ahora', 'Más tarde'])).toBe(1);
     expect(normalizeOption('Sí ✅')).toBe('si');
   });

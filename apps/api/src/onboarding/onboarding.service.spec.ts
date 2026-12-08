@@ -151,11 +151,8 @@ describe('OnboardingService', () => {
       expect.objectContaining({ stage: 2, step: 'income' }),
       expect.objectContaining({ processedIds: [inbound.id] }),
     );
-    expect(post).toHaveBeenLastCalledWith(
-      expect.stringContaining('Uy, no te entendí bien'),
-    );
-    expect(post).toHaveBeenLastCalledWith(
-      expect.stringContaining('Contame tu ingreso principal'),
+    expect(post.mock.calls).toEqual(
+      machine.resumePrompt(initial).map((text) => [text]),
     );
   });
 

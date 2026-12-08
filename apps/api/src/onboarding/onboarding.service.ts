@@ -9,6 +9,7 @@ import { createOnboardingExtractor } from './extractor';
 import { FxService } from './fx.service';
 import * as machine from './onboarding.machine';
 import { OnboardingRepository } from './onboarding.repository';
+import { technicalError } from './stages/copy';
 import type {
   InboundMessage,
   MachineResult,
@@ -255,11 +256,7 @@ export class OnboardingService {
         );
       return {
         session,
-        replies: [
-          technical
-            ? 'Tuve un problema técnico, probá de nuevo en un ratito.'
-            : `Uy, no te entendí bien 🙈 ¿Me lo decís de otra forma?\n${machine.resumePrompt(session)[0]}`,
-        ],
+        replies: technical ? [technicalError] : machine.resumePrompt(session),
         events: [],
         outcome: 'handled',
       };

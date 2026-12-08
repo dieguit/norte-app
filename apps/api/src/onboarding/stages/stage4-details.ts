@@ -1,35 +1,46 @@
 import type { SessionState } from '../onboarding.types';
-import { numberedOptions } from '../options';
 
 export function renderStage4(session: SessionState): string {
-  if (session.step === 'max_other')
-    return '¿Qué otro número querés poner como máximo mensual?';
-  if (session.step === 'card_identity')
-    return '¿Qué tarjeta usás? Decime marca y banco (por ejemplo, Visa del Galicia).';
+  if (session.step === 'max_other') return clarification.maxOther;
+  if (session.step === 'confirm_amount') {
+    const confirmation = session.draft.scratch?.confirmAmount as
+      { question?: string } | undefined;
+    return confirmAmountPrompt(
+      confirmation?.question ?? clarification.confirmAmount,
+    );
+  }
+  if (session.step === 'card_identity') return clarification.cardIdentity;
   if (session.step === 'choose_card')
-    return `¿Cuál tarjeta?\n${numberedOptions([...session.draft.cards.map((card) => `${card.brand} del ${card.bank}`), 'Otra'])}`;
-  if (session.step === 'payment_method')
-    return `¿Cómo pagás?\n${numberedOptions(['Efectivo', 'Transferencia', 'Débito', 'Tarjeta'])}`;
+    return chooseCardPrompt(session.draft.cards);
+  if (session.step === 'payment_method') return howToPay();
   const index = Number(session.draft.scratch?.detailIndex ?? 0);
   const category = session.draft.categories[index];
   const missing = session.draft.scratch?.missingDetail as string[] | undefined;
   const field = missing?.[0];
-  const name = category?.name ?? 'esta categoría';
-  if (field === 'amount') return `¿Cuánto se te va por mes en ${name}?`;
+  if (field === 'amount') return expenseAmount(category?.name);
   if (field === 'paymentMethod')
-    return `¿Cómo pagás ${category?.name ?? 'este gasto'}?\n${numberedOptions(['Efectivo', 'Transferencia', 'Débito', 'Tarjeta'])}`;
-  if (field === 'max')
-    return `¿Qué máximo mensual querés ponerle?\n${numberedOptions(['Así está bien', 'Bajar 10 %', 'Otro número'])}`;
-  return category
-    ? `¿Cuánto se te va por mes en ${category.name} y cómo la pagás?`
-    : '¿Cuánto se te va por mes y cómo lo pagás?';
+    return howToPay(category?.name ?? 'este gasto');
+  if (field === 'max') return detailMax;
+  return category ? detailQuestion(category) : clarification.expense;
 }
 
 import BigNumber from 'bignumber.js';
 import { randomUUID } from 'node:crypto';
 import { normalizeOption } from '../options';
 import type { StageContext } from './shared';
-import { amountConfirmation, confirmAmountPrompt } from './copy';
+import { cardIdentityFromText, toText } from './shared';
+import {
+  amountConfirmation,
+  cardName,
+  chooseCardPrompt,
+  clarification,
+  confirmAmountPrompt,
+  detailMax,
+  detailQuestion,
+  expenseAmount,
+  howToPay,
+  paymentOptions,
+} from './copy';
 import type { DraftCategory } from '../onboarding.types';
 import type { Extracted } from '../extractor';
 
@@ -70,12 +81,13 @@ async function maxChoice(ctx: StageContext) {
   else if (selected === 2) {
     next.step = 'max_other';
     return result(next, [stagePrompt(next)]);
-  } else return result(session, [offTopic(session)]);
+  } else return result(session, offTopic(session));
   return advanceDetail(next);
 }
 
 function maxOther(ctx: StageContext) {
-  const { next, input, result, stagePrompt, scratch, advanceDetail } = ctx;
+  const { session, next, input, result, offTopic, scratch, advanceDetail } =
+    ctx;
   const detail = next.draft.details.find(
     (item) => item.categoryKey === String(scratch(next).maxCategory),
   );
@@ -84,7 +96,7 @@ function maxOther(ctx: StageContext) {
     ? raw.replace(/\./g, '').replace(',', '.')
     : raw.replace(/\.(?=\d{3}(?:\D|$))/g, '');
   if (!/^\d+(?:\.\d{1,2})?$/.test(value))
-    return result(next, [stagePrompt(next)]);
+    return result(session, offTopic(session));
   if (detail) detail.maxAmount = new BigNumber(value).toFixed(2);
   return advanceDetail(next);
 }
@@ -92,10 +104,10 @@ function maxOther(ctx: StageContext) {
 async function confirmAmount(ctx: StageContext, category: DraftCategory) {
   const { session, next, result, offTopic, scratch } = ctx;
   const selected = await amountConfirmation(ctx);
-  if (selected === undefined) return result(session, [offTopic(session)]);
+  if (selected === undefined) return result(session, offTopic(session));
   if (selected === 1) {
     next.step = 'detail';
-    return result(next, ['Decime el monto correcto.']);
+    return result(next, [clarification.correctAmount]);
   }
   const pending = scratch(next).confirmAmount as { value: string };
   scratch(next).confirmAmount = undefined;
@@ -120,6 +132,11 @@ function finishDetail(
     return result(next, [stagePrompt(next)]);
   }
   if (detail.paymentMethod === 'card' && !detail.cardKey) {
+    if (
+      typeof detail.cardBrand === 'string' &&
+      typeof detail.cardBank === 'string'
+    )
+      return cardIdentity(ctx, category, { offTopic: false, ...detail });
     next.step = next.draft.cards.length ? 'choose_card' : 'card_identity';
     return result(next, [stagePrompt(next)]);
   }
@@ -136,28 +153,16 @@ async function paymentMethod(ctx: StageContext, category: DraftCategory) {
     offTopic,
     scratch,
     choice,
-    opts,
     saveDetail,
   } = ctx;
-  const method = await choice(
-    input,
-    ['Efectivo', 'Transferencia', 'Débito', 'Tarjeta'],
-    deps.extractor,
-  );
-  if (method === undefined) return result(session, [offTopic(session)]);
+  const method = await choice(input, paymentOptions, deps.extractor);
+  if (method === undefined) return result(session, offTopic(session));
   scratch(next).detail = {
     ...(scratch(next).detail as object),
     paymentMethod: ['cash', 'transfer', 'debit', 'card'][method],
   };
   if (method === 3) {
-    const cards = next.draft.cards.map(
-      (card) => `${card.brand} del ${card.bank}`,
-    );
-    if (cards.length) {
-      next.step = 'choose_card';
-      return result(next, [`¿Cuál tarjeta?\n${opts([...cards, 'Otra'])}`]);
-    }
-    next.step = 'card_identity';
+    next.step = next.draft.cards.length ? 'choose_card' : 'card_identity';
     return result(next, [ctx.stagePrompt(next)]);
   }
   return saveDetail(
@@ -179,15 +184,12 @@ async function chooseCard(ctx: StageContext, category: DraftCategory) {
     choice,
     saveDetail,
   } = ctx;
-  const options = [
-    ...next.draft.cards.map((card) => `${card.brand} del ${card.bank}`),
-    'Otra',
-  ];
+  const options = [...next.draft.cards.map(cardName), 'Otra'];
   const selected = await choice(input, options, deps.extractor);
-  if (selected === undefined) return result(session, [offTopic(session)]);
+  if (selected === undefined) return result(session, offTopic(session));
   if (selected === options.length - 1) {
     next.step = 'card_identity';
-    return result(next, ['¿Qué marca y banco?']);
+    return result(next, [ctx.stagePrompt(next)]);
   }
   scratch(next).detail = {
     ...(scratch(next).detail as object),
@@ -205,15 +207,19 @@ function cardIdentity(
   category: DraftCategory,
   x: Extracted,
 ) {
-  const { next, input, result, scratch, normalizeBrand, saveDetail } = ctx;
+  const {
+    session,
+    next,
+    result,
+    scratch,
+    normalizeBrand,
+    saveDetail,
+    offTopic,
+  } = ctx;
   const card = (x.card ?? {}) as { brand?: string; bank?: string };
-  const brand =
-    card.brand ?? input.match(/visa|master(?:card)?|amex/i)?.[0]?.toLowerCase();
-  const bank =
-    card.bank ??
-    input.replace(/visa|master(?:card)?|amex|del|de la|del banco/gi, '').trim();
-  if (!brand || !bank)
-    return result(next, ['Decime la marca y el banco de la tarjeta.']);
+  const brand = toText(x, 'cardBrand') ?? card.brand;
+  const bank = toText(x, 'cardBank') ?? card.bank;
+  if (!brand || !bank) return result(session, offTopic(session));
   const existing = next.draft.cards.find(
     (item) =>
       item.brand === normalizeBrand(brand) &&
@@ -271,7 +277,7 @@ function askAboutUnknownDetail(ctx: StageContext) {
   const { next, result, scratch, advanceDetail } = ctx;
   if (scratch(next).unknownOnce) return advanceDetail(next);
   scratch(next).unknownOnce = true;
-  return result(next, ['¿Aunque sea a ojo?']);
+  return result(next, [clarification.roughAmount]);
 }
 
 function requestDetailConfirmation(
@@ -299,8 +305,6 @@ function handleDetailExtraction(
     return requestDetailConfirmation(ctx, x, x.confirmAmount);
   if (normalizeOption(input) === 'no se' || x.unknown === true)
     return askAboutUnknownDetail(ctx);
-  if (next.step === 'payment_method') return paymentMethod(ctx, category);
-  if (next.step === 'choose_card') return chooseCard(ctx, category);
   if (next.step === 'card_identity') return cardIdentity(ctx, category, x);
   return saveParsedDetail(ctx, category, {
     ...x,
@@ -309,23 +313,13 @@ function handleDetailExtraction(
 }
 
 async function parseDetail(ctx: StageContext, category: DraftCategory) {
-  const { session, next, input, deps, result, offTopic } = ctx;
+  const { session, input, deps, result, offTopic } = ctx;
+  const identity =
+    session.step === 'card_identity' ? cardIdentityFromText(input) : undefined;
+  if (identity)
+    return cardIdentity(ctx, category, { offTopic: false, card: identity });
   const x = await deps.extractor.parseCategoryDetail(input);
-  if (next.step === 'card_identity') {
-    const brand = input.match(/visa|master(?:card)?|amex/i)?.[0];
-    const bank = brand
-      ? input
-          .replace(/visa|master(?:card)?|amex|del|de la|del banco/gi, '')
-          .trim()
-      : '';
-    if (brand && bank)
-      return cardIdentity(ctx, category, {
-        ...x,
-        offTopic: false,
-        card: { brand, bank },
-      });
-  }
-  if (x.offTopic) return result(session, [offTopic(session)]);
+  if (x.offTopic) return result(session, offTopic(session));
   return handleDetailExtraction(ctx, category, x);
 }
 
@@ -339,5 +333,7 @@ export function onDetailsInput(ctx: StageContext) {
     return ctx.result(ctx.next, [ctx.summaries[4](ctx.next)]);
   }
   if (ctx.next.step === 'confirm_amount') return confirmAmount(ctx, category);
+  if (ctx.next.step === 'payment_method') return paymentMethod(ctx, category);
+  if (ctx.next.step === 'choose_card') return chooseCard(ctx, category);
   return parseDetail(ctx, category);
 }

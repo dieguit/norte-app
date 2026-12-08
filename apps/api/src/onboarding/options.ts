@@ -17,14 +17,14 @@ export function matchOption(
   options: string[],
 ): number | undefined {
   const normalized = normalizeOption(input);
-  const number = normalized.match(/^(\d+)(?:\s|$)/)?.[1];
-  if (number) {
-    const index = Number(number) - 1;
-    return index >= 0 && index < options.length ? index : undefined;
-  }
-  return options.findIndex(
-    (option) => normalizeOption(option) === normalized,
-  ) >= 0
-    ? options.findIndex((option) => normalizeOption(option) === normalized)
-    : undefined;
+  const index = options.findIndex((option, position) => {
+    const number = String(position + 1);
+    const label = normalizeOption(option);
+    return (
+      normalized === number ||
+      normalized === label ||
+      normalized === `${number} ${label}`
+    );
+  });
+  return index >= 0 ? index : undefined;
 }

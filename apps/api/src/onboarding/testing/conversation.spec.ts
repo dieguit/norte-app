@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newSession, step } from '../onboarding.machine';
+import { newSession, resumePrompt, start, step } from '../onboarding.machine';
 import { FakeExtractor } from './fake-extractor';
 import { calculateCapacity } from '../capacity';
 import type { MachineDeps } from '../onboarding.machine';
@@ -127,7 +127,6 @@ describe('onboarding conversation transcript', () => {
     await chat.turn('ninguna');
     await chat.turn('1');
     await chat.turn('1');
-    await chat.turn('1');
     await chat.turn('resumen');
     await chat.turn('Ya lo pagué');
     await chat.turn('No');
@@ -145,11 +144,11 @@ describe('onboarding conversation transcript', () => {
     expect(closed.session.draft.preview?.totals.essential).toBe('5000.00');
   });
 
-  it('redirects off-topic, leaves a twice-unknown category pending, resumes after a nudge, and blocks USD without FX', async () => {
+  it('repeats off-topic, leaves a twice-unknown category pending, resumes after a nudge, and blocks USD without FX', async () => {
     const fake = new FakeExtractor();
     const initial = newSession('u', now, { name: 'Ana' });
     const r = await say(initial, '/help', deps(fake));
-    expect(r.replies[0]).toContain('Primero terminemos');
+    expect(r.replies).toEqual((await start(initial, deps(fake))).replies);
     const pending = await say(
       {
         ...initial,
@@ -169,8 +168,8 @@ describe('onboarding conversation transcript', () => {
     const pendingAgain = await say(pending.session, 'no sé', deps(fake));
     expect(pendingAgain.session.draft.details).toHaveLength(0);
     const nudged = { ...pending.session, nudgeCount: 1 };
-    expect((await say(nudged, 'Seguimos', deps(fake))).replies[0]).toContain(
-      'Gasto',
+    expect((await say(nudged, 'Seguimos', deps(fake))).replies).toEqual(
+      pending.replies,
     );
     const usd = {
       ...newSession('usd', now, {}),
@@ -230,6 +229,26 @@ describe('onboarding conversation transcript', () => {
     expect(summary.replies[0]).toContain('Sueldo corregido');
   });
 
+  it('keeps an older category confirmation on its summary when a reply does not match', async () => {
+    const session = {
+      ...newSession('u', now, {}),
+      stage: 3,
+      step: 'confirm_stage',
+    };
+    const engine = deps(new FakeExtractor());
+    const ignored = await say(session, 'café 3500', engine);
+    expect(ignored.session).toBe(session);
+    expect(ignored.replies).toEqual(resumePrompt(session));
+    expect(ignored.replies[0]).toBe(
+      'Tus categorías: ninguna. ¿Así?\n1) Sí\n2) Corregir',
+    );
+    const confirmed = await say(ignored.session, 'Sí', engine);
+    expect(confirmed.session).toMatchObject({
+      stage: 4,
+      step: 'confirm_stage',
+    });
+  });
+
   it('confirms unusual amounts and asks for card identity only once', async () => {
     const fake = new FakeExtractor();
     fake.enqueue('parseCategoryDetail', {
@@ -273,6 +292,22 @@ describe('onboarding conversation transcript', () => {
       paymentMethod: 'card',
       cardKey: saved.session.draft.cards[0].key,
     });
+    fake.enqueue('parseCategoryDetail', {
+      offTopic: false,
+      amount: '85000.00',
+      paymentMethod: 'card',
+      cardBrand: 'visa',
+      cardBank: 'Galicia',
+    });
+    const inline = await say(
+      session,
+      '85 mil con la Visa del Galicia',
+      deps(fake),
+    );
+    expect(inline.session.step).toBe('confirm_stage');
+    expect(inline.session.draft.details[0].cardKey).toBe(
+      inline.session.draft.cards[0].key,
+    );
   });
 
   it('accepts a deficit when the user says “Es así”', async () => {
@@ -316,6 +351,9 @@ describe('onboarding conversation transcript', () => {
     };
     const deficit = await say(session, '1', deps(fake));
     expect(deficit.session.step).toBe('deficit');
+    expect(deficit.replies).toEqual([
+      'Ojo: con lo que cargaste, sale más de lo que entra (−$10 por mes). ¿Falta algún ingreso o algún gasto quedó alto?\n1) Revisar ingresos\n2) Revisar gastos\n3) Es así',
+    ]);
     const accepted = await say(deficit.session, 'Es así', deps(fake));
     expect(accepted.session.step).toBe('result');
     expect(accepted.session.draft.preview?.totals.capacity).toBe('-10.00');
@@ -618,7 +656,12 @@ describe('onboarding conversation transcript', () => {
         ],
       },
     };
-    const asked = await say(session, 'Visa del Galicia', deps(fake));
+    const asked = await say(session, 'Resumen', deps(fake), [
+      {
+        kind: 'file',
+        fetchData: () => Promise.resolve(Buffer.from('statement')),
+      },
+    ]);
     expect(asked.session.step).toBe('match');
     expect(asked.session.draft.matches).toEqual([
       { commitmentIndex: 0, categoryKey: 'ropa', status: 'matched' },
@@ -694,7 +737,12 @@ describe('onboarding conversation transcript', () => {
         ],
       },
     };
-    const asked = await say(session, 'Visa del Galicia', deps(fake));
+    const asked = await say(session, 'Resumen', deps(fake), [
+      {
+        kind: 'file',
+        fetchData: () => Promise.resolve(Buffer.from('statement')),
+      },
+    ]);
     const rejected = await say(asked.session, 'Ninguno', deps(fake));
     expect(rejected.session.draft.matches[0]).toMatchObject({
       commitmentIndex: 0,
@@ -925,7 +973,7 @@ describe('onboarding conversation transcript', () => {
     expect(
       incomeResult.session.draft.incomes.map((item) => item.amount),
     ).toEqual(['125.00', '50.00']);
-    expect(incomeResult.replies[0]).toContain('Sueldo: 125.00');
+    expect(incomeResult.replies[0]).toContain('Sueldo: $125');
 
     const detailSession: SessionState = {
       ...base,
@@ -963,7 +1011,7 @@ describe('onboarding conversation transcript', () => {
     expect(
       detailResult.session.draft.details.map((item) => item.occurrenceAmount),
     ).toEqual(['225.00', '80.00']);
-    expect(detailResult.replies[0]).toContain('Alquiler: 225.00');
+    expect(detailResult.replies[0]).toContain('🔒 $305');
 
     const cardSession: SessionState = {
       ...base,
@@ -1043,7 +1091,12 @@ describe('onboarding conversation transcript', () => {
     expect(cardResult.session.draft.commitments[0].amount).toBe('25.00');
     expect(cardResult.session.draft.loans[0].monthlyPayment).toBe('35.00');
     expect(cardResult.session.draft.details[0].occurrenceAmount).toBe('35.00');
-    expect(cardResult.replies[0]).toContain('35.00 ARS');
+    expect(cardResult.replies[0]).toContain(
+      'Tus tarjetas te comprometen $25 este mes',
+    );
+    expect(cardResult.replies[0]).toContain(
+      'Tu préstamo termina en marzo de 2027',
+    );
   });
 
   it('uses the keyed edit path for deficit review and replaces income', async () => {
@@ -1145,7 +1198,10 @@ describe('onboarding conversation transcript', () => {
       path: 'full',
     };
     const result = await say(session, 'Visa del Galicia', deps(fake));
-    expect(result.session.step).toBe('statement_status');
+    expect(result.session.step).toBe('card');
+    expect(result.replies).toEqual([
+      'Mandame foto o PDF del último resumen de tu Visa 📄',
+    ]);
     expect(result.session.draft.cards).toHaveLength(1);
     expect(result.session.draft.cards[0]).toMatchObject({
       brand: 'visa',
@@ -1369,7 +1425,7 @@ describe('onboarding conversation transcript', () => {
     expect(returned.session).toMatchObject({ stage: 6, step: 'missing_check' });
     const result = await say(returned.session, 'Está todo', deps(fake));
     expect(result.session.step).toBe('result');
-    expect(result.replies[0]).toContain('Te quedan 4500.00 por mes');
+    expect(result.replies[0]).toContain('Te quedan $4.500 por mes');
   });
 
   it('edits a same-name missing expense without duplicating its category', async () => {
