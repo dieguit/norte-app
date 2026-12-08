@@ -3,6 +3,7 @@ import { and, eq, gte, inArray, lt } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import BigNumber from 'bignumber.js';
 import {
+  FIXED_EXPENSE_SOURCES,
   FinancesWorkspaceSchema,
   type FinancesWorkspace,
 } from '@repo/shared-types';
@@ -71,7 +72,9 @@ const toExpenseItem = (row: ExpenseRow, sourceNames: Map<string, string>) => ({
   sourceId: row.sourceId,
   sourceName: row.sourceId
     ? (sourceNames.get(row.sourceId) ?? 'Concepto eliminado')
-    : row.sourceKind,
+    : (FIXED_EXPENSE_SOURCES[
+        row.sourceKind as keyof typeof FIXED_EXPENSE_SOURCES
+      ] ?? row.sourceKind),
   concept: row.concept,
   amount: row.amount,
   currency: row.currency as 'ARS' | 'USD',

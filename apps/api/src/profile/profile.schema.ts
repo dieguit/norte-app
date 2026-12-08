@@ -211,7 +211,7 @@ export const expenses = pgTable(
     ),
     check(
       'expenses_source_kind_check',
-      sql`${table.sourceKind} in ('housing', 'school', 'health', 'loans', 'utilities', 'insurance', 'family_support', 'subscriptions', 'clothing', 'gift', 'family_help', 'occasional_health', 'maintenance', 'travel_leisure', 'technology', 'taxes_fees', 'custom', 'uncategorized')`,
+      sql`${table.sourceKind} in ('housing', 'school', 'health', 'loans', 'utilities', 'insurance', 'family_support', 'subscriptions', 'building_fees', 'taxes', 'caregiving', 'groceries', 'transport', 'children', 'pets', 'pharmacy', 'household', 'dining_delivery', 'clothing_personal_care', 'sports_hobbies', 'trips', 'gifts', 'online_shopping', 'clothing', 'gift', 'family_help', 'occasional_health', 'maintenance', 'travel_leisure', 'technology', 'taxes_fees', 'custom', 'uncategorized')`,
     ),
     check(
       'expenses_source_check',

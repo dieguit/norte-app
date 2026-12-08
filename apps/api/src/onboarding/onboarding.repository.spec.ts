@@ -39,11 +39,11 @@ const session: SessionState = {
     categories: [
       {
         key: 'insurance',
-        name: 'Insurance',
+        name: 'Seguros',
         custom: false,
         level: 'essential',
       },
-      { key: 'travel', name: 'Travel', custom: false, level: 'reducible' },
+      { key: 'travel', name: 'Familia', custom: true, level: 'reducible' },
     ],
     details: [
       {
@@ -97,11 +97,13 @@ function mockRepository(revision = session.revision) {
     .fn<
       (values: unknown) => {
         onConflictDoUpdate: () => void;
+        onConflictDoNothing: () => void;
         returning: () => Promise<{ id: string }[]>;
       }
     >()
     .mockImplementation(() => ({
       onConflictDoUpdate: vi.fn(),
+      onConflictDoNothing: vi.fn(),
       returning: vi.fn().mockResolvedValue([{ id: 'id' }]),
     }));
   const findFirst = vi.fn();
@@ -113,7 +115,12 @@ function mockRepository(revision = session.revision) {
         }),
       }),
     }),
-    query: { onboardingBaselines: { findFirst } },
+    query: {
+      onboardingBaselines: { findFirst },
+      expenseSources: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'family-source' }),
+      },
+    },
     insert: vi
       .fn<(table: unknown) => { values: typeof values }>()
       .mockReturnValue({ values }),
@@ -182,11 +189,17 @@ describe('OnboardingRepository', () => {
         amount: '10.00',
         occurrenceAmount: '120.00',
         frequency: 'annual',
+        sourceKind: 'insurance',
+        sourceId: null,
+        concept: null,
       }),
       expect.objectContaining({
         amount: '60.00',
         estimatedAmount: '100.00',
         recurring: true,
+        sourceKind: 'custom',
+        sourceId: 'family-source',
+        concept: null,
       }),
     ]);
     expect(inserted(declaredIntents)).toEqual([

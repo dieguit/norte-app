@@ -147,6 +147,21 @@ var RECURRING_EXPENSE_SOURCES = {
   insurance: "Seguros",
   family_support: "Ayuda a familiares",
   subscriptions: "Suscripciones",
+  building_fees: "Expensas",
+  taxes: "Impuestos",
+  caregiving: "Cuidado de personas",
+  groceries: "S\xFAper y almac\xE9n",
+  transport: "Transporte",
+  children: "Hijos",
+  pets: "Mascotas",
+  pharmacy: "Farmacia",
+  household: "Hogar y limpieza",
+  dining_delivery: "Salidas y delivery",
+  clothing_personal_care: "Ropa y cuidado personal",
+  sports_hobbies: "Deporte y hobbies",
+  trips: "Viajes y escapadas",
+  gifts: "Regalos",
+  online_shopping: "Compras online y caprichos",
   uncategorized: "Sin categor\xEDa"
 };
 var ONE_TIME_EXPENSE_SOURCES = {

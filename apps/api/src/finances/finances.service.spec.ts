@@ -114,7 +114,7 @@ describe('FinancesService daily summary', () => {
     expect(result.expenses[0].createdAt).toBe('2026-10-21T15:00:00.000Z');
     expect(result.expenses.map((e) => e.sourceName)).toEqual([
       'Supermercado',
-      'health',
+      'Prepaga / salud',
     ]);
     expect(result.contributions).toEqual([
       { kind: 'saving', id: 'c1', amount: '10.00', currency: 'USD' },

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/config/env';
 import type { Database, Transaction } from '../src/database/database.types';
@@ -23,12 +23,18 @@ import type {
   SessionState,
 } from '../src/onboarding/onboarding.types';
 import {
+  expenseSources,
   expenses,
   financialProfiles,
   incomes,
 } from '../src/profile/profile.schema';
 import { ProfileService } from '../src/profile/profile.service';
 import { createFixtureDatabase } from './fixture-database';
+
+vi.mock('../src/config/llm.config', async (load) => ({
+  ...(await load<typeof import('../src/config/llm.config')>()),
+  resolveModel: vi.fn(),
+}));
 
 vi.mock('../src/onboarding/extractor', async (load) => ({
   ...(await load<typeof import('../src/onboarding/extractor')>()),
@@ -87,7 +93,7 @@ function financialAnswers(withRent: boolean) {
   });
   fake.enqueue(
     'parseCategorySelection',
-    { offTopic: false, categories: withRent ? ['Alquiler o hipoteca'] : [] },
+    { offTopic: false, categories: withRent ? ['Alquiler'] : [] },
     { offTopic: false, categories: [] },
     { offTopic: false, categories: [] },
   );
@@ -179,11 +185,17 @@ const draft: Draft = {
     },
   ],
   categories: [
-    { key: 'annual', name: 'Seguro', level: 'essential', custom: false },
-    { key: 'reduce', name: 'Viajes', level: 'reducible', custom: false },
+    { key: 'annual', name: 'Expensas', level: 'essential', custom: false },
+    { key: 'reduce', name: 'Familia', level: 'reducible', custom: true },
     { key: 'zero', name: 'Gustos', level: 'treat', custom: false },
     { key: 'pending', name: 'Pendiente', level: 'essential', custom: true },
-    { key: 'loan', name: 'Préstamo', level: 'essential', custom: false },
+    {
+      key: 'loan',
+      name: 'Préstamo',
+      standardKey: 'loan_payment',
+      level: 'essential',
+      custom: false,
+    },
   ],
   details: [
     {
@@ -405,6 +417,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         });
         expect(expense).toMatchObject({
           amount: '30000.00',
+          sourceKind: 'housing',
+          sourceId: null,
+          concept: null,
           paymentMethod: 'card',
           cardId: null,
         });
@@ -415,6 +430,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         ).toMatchObject({
           id: expense?.categoryId,
           name: 'Alquiler o hipoteca',
+          standardKey: 'housing',
         });
         const postCount = post.mock.calls.length;
         expect(await turn('Sí', 'final-basic')).toEqual({
@@ -531,6 +547,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(expense).toMatchObject({
           level: 'essential',
           amount: '5000.00',
+          sourceKind: 'loans',
         });
         expect(
           await tx.query.loans.findFirst({ where: eq(loans.userId, userId) }),
@@ -572,17 +589,38 @@ describe.skipIf(!process.env.DATABASE_URL)(
           receivedMonth: month,
         });
         expect(expenseRows).toHaveLength(5);
-        const annual = expenseRows.find((row) => row.concept === 'Seguro');
+        const categories = await rows.categories();
+        const annual = expenseRows.find(
+          (row) => row.sourceKind === 'building_fees',
+        );
         expect(annual).toMatchObject({
           amount: '10.00',
           occurrenceAmount: '120.00',
           currency: 'USD',
           cardId: null,
+          sourceId: null,
+          concept: null,
+        });
+        const familyCategory = categories.find((row) => row.name === 'Familia');
+        const familySource = await tx.query.expenseSources.findFirst({
+          where: and(
+            eq(expenseSources.userId, userId),
+            eq(expenseSources.normalizedName, 'familia'),
+          ),
+        });
+        expect(familySource).toMatchObject({
+          name: 'Familia',
+          normalizedName: 'familia',
         });
         expect(
-          expenseRows.find((row) => row.concept === 'Viajes'),
-        ).toMatchObject({ amount: '60.00', estimatedAmount: '100.00' });
-        const categories = await rows.categories();
+          expenseRows.find((row) => row.categoryId === familyCategory?.id),
+        ).toMatchObject({
+          amount: '60.00',
+          estimatedAmount: '100.00',
+          sourceKind: 'custom',
+          sourceId: familySource?.id,
+          concept: null,
+        });
         expect(categories).toHaveLength(5);
         expect(
           categories.find((row) => row.name === 'Pendiente')?.pendingAmount,
@@ -595,7 +633,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         );
         expect(await rows.loans()).toEqual([
           expect.objectContaining({
-            expenseId: expenseRows.find((row) => row.concept === 'Préstamo')
+            expenseId: expenseRows.find((row) => row.sourceKind === 'loans')
               ?.id,
           }),
         ]);
@@ -689,8 +727,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(after.find((row) => row.id === annual!.id)?.cardId).toBe(
           cards[0].id,
         );
+        const installmentCategory = (await rows.categories()).find(
+          (row) => row.name === 'Segundo préstamo',
+        );
         const installment = after.find(
-          (row) => row.concept === 'Segundo préstamo',
+          (row) => row.categoryId === installmentCategory?.id,
         );
         expect(installment).toMatchObject({
           amount: '80.00',
@@ -729,6 +770,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
           expect(entries.every((row) => row.endMonth === null)).toBe(true);
         }
         expect(await rows.categories()).toEqual([]);
+        expect(
+          await tx.query.expenseSources.findMany({
+            where: eq(expenseSources.userId, userId),
+          }),
+        ).toEqual([]);
         expect(await rows.intents()).toEqual([]);
         expect(await rows.loans()).toEqual([]);
         expect(await rows.baselines()).toEqual([]);

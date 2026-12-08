@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import { RECURRING_EXPENSE_SOURCES } from '@repo/shared-types';
 import BigNumber from 'bignumber.js';
 import { and, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import { DATABASE_CONNECTION } from '../database/database.constants';
@@ -8,6 +9,7 @@ import type {
   Executor,
   Transaction,
 } from '../database/database.types';
+import { getOrCreateExpenseSource } from '../expenses/expense-sources';
 import {
   expenses,
   financialProfiles,
@@ -29,6 +31,7 @@ import type {
   DraftIncome,
   SessionState,
 } from './onboarding.types';
+import { findCategoryOption } from './stages/copy';
 
 type SessionRow = typeof onboardingSessions.$inferSelect;
 type Outbox = SessionRow['outbox'];
@@ -260,7 +263,7 @@ async function insertBudget(
   );
   for (const category of draft.categories) {
     const detail = details.get(category.key);
-    const categoryId = await writeCategory(
+    const saved = await writeCategory(
       tx,
       userId,
       category,
@@ -268,7 +271,7 @@ async function insertBudget(
     );
     if (!detail) continue;
     const expense = await insertPlannedExpense(tx, userId, {
-      categoryId,
+      ...saved,
       category,
       detail,
       effectiveMonth,
@@ -286,7 +289,24 @@ async function writeCategory(
   pendingAmount: boolean,
   categoryId?: string,
 ) {
-  const { standardKey, name, level, custom } = category;
+  const { name, level } = category;
+  const key = category.standardKey;
+  const standardKey =
+    key === 'loan_payment'
+      ? 'loans'
+      : key && Object.hasOwn(RECURRING_EXPENSE_SOURCES, key)
+        ? key
+        : findCategoryOption(name)?.[0];
+  const source = standardKey
+    ? { sourceKind: standardKey, sourceId: null }
+    : {
+        sourceKind: 'custom',
+        sourceId: await getOrCreateExpenseSource(
+          tx,
+          userId,
+          truncateLabel(name),
+        ),
+      };
   if (!categoryId) {
     const [inserted] = await tx
       .insert(budgetCategories)
@@ -295,13 +315,13 @@ async function writeCategory(
         standardKey,
         name: truncateLabel(name),
         level,
-        custom,
+        custom: !standardKey,
         visible: true,
         normalizedName: normalizeName(name),
         pendingAmount,
       })
       .returning({ id: budgetCategories.id });
-    return inserted.id;
+    return { categoryId: inserted.id, source };
   }
   if (!pendingAmount) {
     await tx
@@ -314,7 +334,7 @@ async function writeCategory(
         ),
       );
   }
-  return categoryId;
+  return { categoryId, source };
 }
 
 async function insertPlannedExpense(
@@ -322,14 +342,16 @@ async function insertPlannedExpense(
   userId: string,
   plan: {
     categoryId: string;
+    source: { sourceKind: string; sourceId: string | null };
     category: Draft['categories'][number];
     detail: Draft['details'][number];
     effectiveMonth: string;
     cardIds: Map<string, string>;
   },
 ) {
-  const { categoryId, category, detail, effectiveMonth, cardIds } = plan;
-  const { level, name } = category;
+  const { categoryId, source, category, detail, effectiveMonth, cardIds } =
+    plan;
+  const { level } = category;
   const {
     occurrenceAmount,
     frequency,
@@ -362,7 +384,7 @@ async function insertPlannedExpense(
     .values({
       userId,
       categoryId,
-      concept: truncateLabel(name),
+      concept: null,
       level,
       amount,
       occurrenceAmount,
@@ -376,7 +398,7 @@ async function insertPlannedExpense(
       dueDay,
       recurring: true,
       effectiveMonth,
-      sourceKind: 'uncategorized',
+      ...source,
     })
     .returning({ id: expenses.id });
   return expense;
@@ -524,9 +546,9 @@ async function insertFollowupInstallments(
     if (!found) continue;
     const { category, normalizedName, categoryId } = found;
     const detail = installmentDetail(draft, loan, key);
-    const id = await writeCategory(tx, userId, category, false, categoryId);
+    const saved = await writeCategory(tx, userId, category, false, categoryId);
     const expense = await insertPlannedExpense(tx, userId, {
-      categoryId: id,
+      ...saved,
       category,
       detail,
       effectiveMonth: loan.asOfMonth,

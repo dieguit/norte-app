@@ -46,6 +46,49 @@ function transcript(
 }
 
 describe('onboarding conversation transcript', () => {
+  it.each([
+    ['todas', 'ninguna'],
+    ['todos', 'ninguno'],
+    ['¡Todas las anteriores!', 'No'],
+  ])(
+    'selects the entire round for %s and skips a round for %s',
+    async (all, none) => {
+      const fake = new FakeExtractor();
+      fake.enqueue('parseCategorySelection', {
+        offTopic: false,
+        categories: [3, 'Familia'],
+      });
+      const initial = newSession('u', now, { name: 'Ana' });
+      const chat = transcript(deps(fake), {
+        ...initial,
+        stage: 3,
+        step: 'round1',
+      });
+
+      await chat.turn(all);
+      await chat.turn(none);
+      await chat.turn('3 y Familia');
+
+      const categories = chat.session().draft.categories;
+      expect(categories.map((category) => category.standardKey)).toEqual([
+        'housing',
+        'building_fees',
+        'school',
+        'health',
+        'insurance',
+        'loans',
+        'taxes',
+        'caregiving',
+        'subscriptions',
+        undefined,
+      ]);
+      expect(categories.filter((category) => category.custom)).toEqual([
+        expect.objectContaining({ name: 'Familia' }),
+      ]);
+      expect(chat.session().step).toBe('confirm_stage');
+    },
+  );
+
   it('completes the basic path and emits baseline publish', async () => {
     const fake = new FakeExtractor();
     fake.enqueue('parseIncome', {

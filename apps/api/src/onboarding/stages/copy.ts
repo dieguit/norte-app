@@ -1,4 +1,5 @@
 import BigNumber from 'bignumber.js';
+import { RECURRING_EXPENSE_SOURCES } from '@repo/shared-types';
 import { calculateCapacity } from '../capacity';
 import type {
   CapacityTotals,
@@ -6,39 +7,55 @@ import type {
   DraftCategory,
   SessionState,
 } from '../onboarding.types';
-import { numberedOptions } from '../options';
+import { normalizeOption, numberedOptions } from '../options';
 import type { StageContext } from './shared';
 
-export const categoryRounds = [
+type ExpenseKind = keyof typeof RECURRING_EXPENSE_SOURCES;
+type CategoryOption = readonly [kind: ExpenseKind, label: string];
+
+export const categoryRounds: readonly (readonly CategoryOption[])[] = [
   [
-    'Alquiler o hipoteca',
-    'Expensas',
-    'Colegio o universidad',
-    'Prepaga u obra social',
-    'Seguros',
-    'Cuota de un préstamo',
-    'Impuestos',
-    'Cuidado de personas (niñera, cuidado de un familiar)',
+    ['housing', 'Alquiler o hipoteca'],
+    ['building_fees', 'Expensas'],
+    ['school', 'Colegio o universidad'],
+    ['health', 'Prepaga u obra social'],
+    ['insurance', 'Seguros'],
+    ['loans', 'Cuota de un préstamo'],
+    ['taxes', 'Impuestos'],
+    ['caregiving', 'Cuidado de personas (niñera, cuidado de un familiar)'],
   ],
   [
-    'Súper y almacén',
-    'Servicios (luz, gas, agua, internet, celular)',
-    'Transporte (nafta, SUBE, cochera)',
-    'Hijos (ropa, actividades, útiles)',
-    'Mascotas',
-    'Farmacia',
-    'Hogar y limpieza',
+    ['groceries', 'Súper y almacén'],
+    ['utilities', 'Servicios (luz, gas, agua, internet, celular)'],
+    ['transport', 'Transporte (nafta, SUBE, cochera)'],
+    ['children', 'Hijos (ropa, actividades, útiles)'],
+    ['pets', 'Mascotas'],
+    ['pharmacy', 'Farmacia'],
+    ['household', 'Hogar y limpieza'],
   ],
   [
-    'Salidas y delivery',
-    'Ropa y cuidado personal',
-    'Suscripciones (streaming, apps)',
-    'Deporte y hobbies',
-    'Viajes y escapadas',
-    'Regalos',
-    'Compras online y caprichos',
+    ['dining_delivery', 'Salidas y delivery'],
+    ['clothing_personal_care', 'Ropa y cuidado personal'],
+    ['subscriptions', 'Suscripciones (streaming, apps)'],
+    ['sports_hobbies', 'Deporte y hobbies'],
+    ['trips', 'Viajes y escapadas'],
+    ['gifts', 'Regalos'],
+    ['online_shopping', 'Compras online y caprichos'],
   ],
-] as const;
+];
+
+const categoryOptions: readonly CategoryOption[] = categoryRounds.flat();
+
+export function findCategoryOption(name: string) {
+  const normalized = normalizeOption(name);
+  return categoryOptions.find(([kind, label]) =>
+    [
+      label,
+      RECURRING_EXPENSE_SOURCES[kind],
+      ...label.split(' (')[0].split(' o '),
+    ].some((candidate) => normalizeOption(candidate) === normalized),
+  );
+}
 
 export const intro =
   '¡Hola! Soy Norte 🧭 Vamos a armar tu punto de partida: cuánto entra, en qué se va y cuánto podés apartar para tus objetivos. Con eso armamos tu presupuesto. Para hacerlo bien, buscate un momento tranquilo, un café y tus números a mano. Tenés dos opciones: 🟢 Lo básico (unos 10 minutos): tus ingresos y tus gastos. 🔵 Todo hoy: lo básico y además tus tarjetas y préstamos. Para esto tené a mano el último resumen de cada tarjeta y los datos de tus préstamos.\n1) Lo básico ahora\n2) Todo hoy';
@@ -64,7 +81,7 @@ const roundCopy = [
   'Ronda 3 — ✂️ Tus gustitos (sé sincero 😉)\nY por último, los gustitos: lo que disfrutás y que, si hiciera falta, podrías cortar. Marcá solo los tuyos, así el presupuesto tiene sentido para vos.',
 ];
 export const categoryRound = (index: number) =>
-  `${roundCopy[index]}\n${numberedOptions([...categoryRounds[index]])}`;
+  `${roundCopy[index]}\n${numberedOptions(categoryRounds[index].map(([, label]) => label))}`;
 export const detailsIntro =
   'Ahora les ponemos números. Te voy a nombrar cada categoría y me contás cuánto, cada cuánto y cómo la pagás.';
 const levels = {

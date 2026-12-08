@@ -520,6 +520,7 @@ function reusableLoanCategory(
   );
   const standardCategory = next.draft.categories.find(
     (item) =>
+      item.standardKey === 'loans' ||
       item.standardKey === 'loan_payment' ||
       normalizeOption(item.name) === normalizeOption('Cuota de un préstamo'),
   );
@@ -583,7 +584,8 @@ function ensureLoanCategory(
     key: randomUUID(),
     name: uniqueCategoryName(next, `Préstamo ${label || 'sin nombre'}`),
     level: 'essential' as const,
-    custom: true,
+    standardKey: 'loans',
+    custom: false,
   };
   if (!next.draft.categories.some((item) => item.key === loanCategory.key))
     next.draft.categories.push(loanCategory);

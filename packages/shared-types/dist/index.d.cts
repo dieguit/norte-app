@@ -309,6 +309,21 @@ declare const RECURRING_EXPENSE_SOURCES: {
     readonly insurance: "Seguros";
     readonly family_support: "Ayuda a familiares";
     readonly subscriptions: "Suscripciones";
+    readonly building_fees: "Expensas";
+    readonly taxes: "Impuestos";
+    readonly caregiving: "Cuidado de personas";
+    readonly groceries: "Súper y almacén";
+    readonly transport: "Transporte";
+    readonly children: "Hijos";
+    readonly pets: "Mascotas";
+    readonly pharmacy: "Farmacia";
+    readonly household: "Hogar y limpieza";
+    readonly dining_delivery: "Salidas y delivery";
+    readonly clothing_personal_care: "Ropa y cuidado personal";
+    readonly sports_hobbies: "Deporte y hobbies";
+    readonly trips: "Viajes y escapadas";
+    readonly gifts: "Regalos";
+    readonly online_shopping: "Compras online y caprichos";
     readonly uncategorized: "Sin categoría";
 };
 declare const ONE_TIME_EXPENSE_SOURCES: {
@@ -340,6 +355,21 @@ declare const FIXED_EXPENSE_SOURCES: {
     readonly insurance: "Seguros";
     readonly family_support: "Ayuda a familiares";
     readonly subscriptions: "Suscripciones";
+    readonly building_fees: "Expensas";
+    readonly taxes: "Impuestos";
+    readonly caregiving: "Cuidado de personas";
+    readonly groceries: "Súper y almacén";
+    readonly transport: "Transporte";
+    readonly children: "Hijos";
+    readonly pets: "Mascotas";
+    readonly pharmacy: "Farmacia";
+    readonly household: "Hogar y limpieza";
+    readonly dining_delivery: "Salidas y delivery";
+    readonly clothing_personal_care: "Ropa y cuidado personal";
+    readonly sports_hobbies: "Deporte y hobbies";
+    readonly trips: "Viajes y escapadas";
+    readonly gifts: "Regalos";
+    readonly online_shopping: "Compras online y caprichos";
 };
 declare const ExpenseDraftSchema: z.ZodObject<{
     concept: z.ZodPipe<z.ZodOptional<z.ZodNullable<z.ZodString>>, z.ZodTransform<string | null, string | null | undefined>>;
@@ -362,6 +392,21 @@ declare const ExpenseDraftSchema: z.ZodObject<{
             utilities: "utilities";
             insurance: "insurance";
             subscriptions: "subscriptions";
+            building_fees: "building_fees";
+            taxes: "taxes";
+            caregiving: "caregiving";
+            groceries: "groceries";
+            transport: "transport";
+            children: "children";
+            pets: "pets";
+            pharmacy: "pharmacy";
+            household: "household";
+            dining_delivery: "dining_delivery";
+            clothing_personal_care: "clothing_personal_care";
+            sports_hobbies: "sports_hobbies";
+            trips: "trips";
+            gifts: "gifts";
+            online_shopping: "online_shopping";
         }>;
     }, z.core.$strip>, z.ZodObject<{
         kind: z.ZodLiteral<"custom">;
