@@ -1,5 +1,12 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
+  "dashboard_locked_title": "Completá tu punto de partida en el chat de Norte",
+  "dashboard_locked_description": "Norte te guía paso a paso por WhatsApp o Telegram. En unos 10 minutos confirmás cuánto podés ahorrar por mes y se habilita tu panel.",
+  "dashboard_locked_cta": "Cómo empezar o retomar",
+  "dashboard_capacity_title": "Tu capacidad de ahorro mensual",
+  "dashboard_no_goals": "Todavía no tenés objetivos, y está bien. Creá el primero cuando quieras y lo planificamos juntos.",
+  "dashboard_first_goal": "Crear mi primer objetivo",
+  "chat_link_instructions": "Si todavía no vinculaste tu cuenta, mandale un mensaje a Norte por WhatsApp o Telegram y abrí el enlace que te mande. Si ya la vinculaste, volvé al mismo chat y seguí desde donde quedaste.",
   "meta_title": "Norte | Planificá tus metas financieras y ahorrá con rumbo",
   "meta_description": "Norte es la app gratuita para planificar metas financieras, ahorrar en pesos o dólares y ver si cada gasto te acerca o te aleja de tus objetivos.",
   "meta_og_title": "Norte | Tu norte financiero, antes de decidir",

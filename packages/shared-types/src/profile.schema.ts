@@ -33,15 +33,14 @@ export const InitialHomeStateSchema = z.object({
   previousMonthShortfalls: z.array(PreviousMonthShortfallSchema),
 });
 
-export const ProfileResponseSchema = z
-  .object({
-    profile: z.enum(["missing", "present"]),
-    home: InitialHomeStateSchema.optional(),
-  })
-  .refine(
-    (value) => (value.profile === "present") === (value.home !== undefined),
-  );
+export const ProfileResponseSchema = z.discriminatedUnion("profile", [
+  z.object({ profile: z.literal("missing") }),
+  z.object({
+    profile: z.literal("baseline_only"),
+    savingsCapacity: MoneySchema,
+  }),
+  z.object({ profile: z.literal("present"), home: InitialHomeStateSchema }),
+]);
 
 export type InitialHomeState = z.infer<typeof InitialHomeStateSchema>;
-export type ProfileResponse =
-  { profile: "missing" } | { profile: "present"; home: InitialHomeState };
+export type ProfileResponse = z.infer<typeof ProfileResponseSchema>;

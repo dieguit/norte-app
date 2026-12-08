@@ -18,6 +18,7 @@ import {
   getGoalCompletionContext,
 } from '../../../features/goals/goals.functions'
 import type { GoalsWorkspaceData as GoalsWorkspace, GoalWorkspaceItem } from '@repo/shared-types'
+import { getFinancialAppState } from '../../../features/financial/financial.functions'
 import { Route as rootRoute } from '../../__root'
 import { Route as AppRoute } from '../route'
 import { Route as GoalsRoute } from './route'
@@ -35,7 +36,7 @@ vi.mock('@clerk/tanstack-react-start', () => ({
 
 vi.mock('@posthog/react', () => ({
   PostHogProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  usePostHog: () => ({ identify: vi.fn(), reset: vi.fn() }),
+  usePostHog: () => ({ identify: vi.fn(), reset: vi.fn(), capture: vi.fn() }),
 }))
 
 vi.mock('@tanstack/react-devtools', () => ({
@@ -230,15 +231,15 @@ describe('Goals routes and workspace', () => {
       expect(screen.queryByRole('button', { name: 'Cambiar planificación de objetivos' })).not.toBeInTheDocument()
     })
 
-    it('renders onboarding prompt when profile is missing', async () => {
-      vi.mocked(getGoalsWorkspace).mockResolvedValue({
-        profile: 'missing',
-      })
+    it('locks a direct /app/goals visit without fetching the workspace', async () => {
+      vi.mocked(getFinancialAppState).mockResolvedValueOnce({ profile: 'missing' })
+      vi.mocked(getGoalsWorkspace).mockClear()
 
       const router = createTestRouter()
       render(<RouterProvider router={router} />)
 
-      expect(await screen.findByRole('heading', { name: 'Hola, te damos la bienvenida a Norte!' })).toBeDefined()
+      expect(await screen.findByRole('heading', { name: 'Completá tu punto de partida en el chat de Norte' })).toBeDefined()
+      expect(getGoalsWorkspace).not.toHaveBeenCalled()
     })
 
     it('renders error alert on loader failure and retries on button click', async () => {

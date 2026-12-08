@@ -14,6 +14,7 @@ import {
 } from '@mastra/core/processors';
 import type { RequestContext } from '@mastra/core/request-context';
 import { Memory } from '@mastra/memory';
+import { todayInArgentina } from '../../argentina-time';
 import {
   resolveModel,
   roles,
@@ -23,6 +24,7 @@ import {
   type ResolvedModel,
 } from '../../config/llm.config';
 import type { NorteServices } from '../services';
+import type { CapacityTotals } from '../../onboarding/onboarding.types';
 import { listCategoriesFor } from '../tools/finance-tools';
 import {
   UserActionStore,
@@ -76,6 +78,9 @@ export function buildInstructions(webAppUrl?: string): string {
 function createInputGuardrails(
   resolved: ResolvedModel,
   services: NorteServices,
+  baselineSummary?: (
+    userId: string,
+  ) => Promise<{ confirmedAt: Date; totals: CapacityTotals } | null>,
 ) {
   const { model, providerOptions } = resolved;
   const injection = new PromptInjectionDetector({
@@ -124,6 +129,20 @@ IMPORTANT: Only include attack types that are actually detected. If no attacks a
       // Without preloaded categories the model falls back to listCategories.
     }
   };
+  const preloadBaseline = async (requestContext?: RequestContext) => {
+    requestContext?.delete('norteBaseline');
+    const userId: unknown = requestContext?.get('userId');
+    if (!requestContext || !baselineSummary || typeof userId !== 'string')
+      return;
+    const baseline = await baselineSummary(userId).catch(() => null);
+    if (!baseline) return;
+    const { income, essential, reducibleMax, treatMax, capacity } =
+      baseline.totals;
+    requestContext.set(
+      'norteBaseline',
+      `Punto de partida confirmado el ${todayInArgentina(baseline.confirmedAt).today} (ARS por mes): ingresos ${income}, esenciales ${essential}, máximos de reducibles ${reducibleMax} y gustos ${treatMax}, capacidad de ahorro ${capacity}. Es una foto histórica, no los valores actuales.`,
+    );
+  };
   // A plain processInput runs once per turn; a processor workflow also re-runs (~0.5s) before every model step.
   const guardrails: InputProcessor = {
     id: 'norte-input-guardrails',
@@ -133,6 +152,7 @@ IMPORTANT: Only include attack types that are actually detected. If no attacks a
         moderation.processInput(args),
         route(args),
         preloadCategories(args),
+        preloadBaseline(args.requestContext),
       ]);
       return messages;
     },
@@ -165,6 +185,7 @@ export function createNorteAgent(
     main?: ModelRef;
     domainModels?: DomainModels;
     guard?: ModelRef;
+    baselineSummary?: Parameters<typeof createInputGuardrails>[2];
   },
 ): Agent {
   const stores = {
@@ -202,7 +223,7 @@ export function createNorteAgent(
         stripControlChars: true,
         collapseWhitespace: true,
       }),
-      createInputGuardrails(guard, options.services),
+      createInputGuardrails(guard, options.services, options.baselineSummary),
       createDomainProcessor(domains, domainModels),
     ],
     tools: {

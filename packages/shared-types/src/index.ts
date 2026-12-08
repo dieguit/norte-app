@@ -74,11 +74,6 @@ export {
   isIncomeIncludedInMonth,
 } from './finances.schema';
 export {
-  FinancialOnboardingResponseSchema,
-  FinancialOnboardingSchema,
-  type FinancialOnboardingInput,
-} from './financial-onboarding.schema';
-export {
   GoalsWorkspaceSchema,
   GoalsWorkspaceMissingSchema,
   GoalsWorkspacePresentSchema,
@@ -231,5 +226,4 @@ export {
   type NotificationSetting,
   type UpdateNotificationSetting,
 } from "./notification.schema";
-
 

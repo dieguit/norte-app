@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { ProfileResponseSchema } from "./profile.schema";
 
 describe("ProfileResponseSchema", () => {
+  it("accepts a confirmed baseline without a plan or goal", () => {
+    const response = {
+      profile: "baseline_only",
+      savingsCapacity: { amount: "50000.00", currency: "ARS" },
+    };
+    expect(ProfileResponseSchema.parse(response)).toEqual(response);
+    expect(ProfileResponseSchema.safeParse({ profile: "present" }).success).toBe(false);
+  });
+
   it("preserves the full home payload and permits absent optional values", () => {
     const response = {
       profile: "present",

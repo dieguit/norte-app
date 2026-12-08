@@ -7,6 +7,7 @@ import {
   financialGoals,
   financialProfiles,
   incomes,
+  onboardingBaselines,
 } from '../../api/src/database/schema'
 
 let fixtureDatabase: ReturnType<typeof createFixtureDatabase> | undefined
@@ -47,6 +48,23 @@ export async function seedOnboardedUser() {
   const effectiveMonth = `${new Date().toISOString().slice(0, 7)}-01`
   // fixture result: (1500000 - 600000) * 90% dedication
   await db.transaction(async (tx) => {
+    const totals = {
+      income: '1500000.00',
+      essential: '600000.00',
+      reducibleMax: '0.00',
+      treatMax: '0.00',
+      capacity: '900000.00',
+      pendingCategoryKeys: [],
+    }
+    await tx.insert(onboardingBaselines).values({
+      userId, confirmedAt: new Date(), incomeTotal: totals.income,
+      essentialTotal: totals.essential, reducibleMaxTotal: totals.reducibleMax,
+      treatMaxTotal: totals.treatMax, savingsCapacity: totals.capacity, durationSeconds: 0,
+      snapshot: {
+        cutoverMonth: effectiveMonth, totals,
+        draft: { confirmedStages: [], incomes: [], categories: [], details: [], cards: [], commitments: [], matches: [], loans: [] },
+      },
+    }).onConflictDoNothing()
     const [profile] = await tx
       .insert(financialProfiles)
       .values({

@@ -4,6 +4,7 @@ import BigNumber from 'bignumber.js';
 import type { InitialHomeState, ProfileResponse } from '@repo/shared-types';
 import { DATABASE_CONNECTION } from '../database/database.constants';
 import type { Database } from '../database/database.types';
+import { onboardingBaselines } from '../database/schema';
 import {
   allocationPlanEntries,
   allocationPlanSnapshots,
@@ -334,8 +335,18 @@ export class ProfileService {
   }
 
   async getProfile(userId: string, now = new Date()): Promise<ProfileResponse> {
+    const baseline = await this.db.query.onboardingBaselines.findFirst({
+      columns: { savingsCapacity: true },
+      where: eq(onboardingBaselines.userId, userId),
+    });
+    if (!baseline) return { profile: 'missing' };
+
     const ready = await this.getReadyProfile(userId);
-    if (!ready) return { profile: 'missing' };
+    if (!ready)
+      return {
+        profile: 'baseline_only',
+        savingsCapacity: money(baseline.savingsCapacity, 'ARS'),
+      };
     const previousMonthShortfalls = await this.getPreviousMonthShortfalls(
       userId,
       now,

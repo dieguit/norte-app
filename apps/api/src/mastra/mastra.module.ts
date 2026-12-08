@@ -35,6 +35,8 @@ import { ContributionsModule } from '../contributions/contributions.module';
 import { ContributionsService } from '../contributions/contributions.service';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { NotificationsService } from '../notifications/notifications.service';
+import { OnboardingModule } from '../onboarding/onboarding.module';
+import { OnboardingService } from '../onboarding/onboarding.service';
 import { NotificationsCron } from './notifications.cron';
 import { createMastra } from './index';
 import { createTranscriber } from './transcriber';
@@ -88,6 +90,7 @@ const mastraModule = MastraModule.registerAsync({
     ContributionsModule,
     NotificationsModule,
     SavingsPlacesModule,
+    OnboardingModule,
   ],
   inject: [
     ProfileService,
@@ -102,6 +105,7 @@ const mastraModule = MastraModule.registerAsync({
     ContributionsService,
     NotificationsService,
     SavingsPlacesService,
+    OnboardingService,
   ],
   useFactory: (
     profile: ProfileService,
@@ -116,6 +120,7 @@ const mastraModule = MastraModule.registerAsync({
     contributions: ContributionsService,
     notifications: NotificationsService,
     savingsPlaces: SavingsPlacesService,
+    onboarding: OnboardingService,
   ) => {
     const webAppUrl = config.get('WEB_APP_URL', { infer: true });
     const llmEnv = {
@@ -146,12 +151,14 @@ const mastraModule = MastraModule.registerAsync({
             savingsPlaces,
           },
           webAppUrl,
+          baselineSummary: (userId) => onboarding.baselineSummary(userId),
           ...(channel
             ? {
                 channels: createWhatsappChannel({
                   channel,
                   links,
                   notifications,
+                  onboarding,
                   transcribe: createTranscriber(llmEnv),
                   webAppUrl: config.getOrThrow('WEB_APP_URL'),
                 }),
@@ -194,7 +201,12 @@ export function stripClientRequestContext(
 }
 
 @Module({
-  imports: [mastraModule, WhatsappModule, NotificationsModule],
+  imports: [
+    mastraModule,
+    WhatsappModule,
+    NotificationsModule,
+    OnboardingModule,
+  ],
   providers: [MastraLifecycle, NotificationsCron],
   exports: [mastraModule],
 })

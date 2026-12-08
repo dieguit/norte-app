@@ -1,6 +1,5 @@
 import { createFileRoute, useChildMatches, useRouter } from '@tanstack/react-router'
 import { getFinancesWorkspace } from '../../../features/financial/financial.functions'
-import { FinancialOnboarding } from '../-components/FinancialOnboarding'
 import { FinancesWorkspace, type FinancesView } from './-components/FinancesWorkspace'
 
 export const Route = createFileRoute('/app/finances')({
@@ -11,7 +10,7 @@ export const Route = createFileRoute('/app/finances')({
       { name: 'robots', content: 'noindex, nofollow' },
     ],
   }),
-  loader: () => getFinancesWorkspace(),
+  loader: ({ context }) => context.profile === 'missing' ? null : getFinancesWorkspace(),
   pendingMs: 0,
   component: FinancesRoute,
   errorComponent: FinancesRouteError,
@@ -37,7 +36,9 @@ const VIEW_BY_ROUTE_ID: Record<string, FinancesView> = {
 
 function FinancesRoute() {
   const data = Route.useLoaderData()
+  const { profile } = Route.useRouteContext()
   const routeId = useChildMatches({ select: (matches) => matches[0]?.routeId })
-  if (!data) return <FinancialOnboarding />
+  if (profile === 'missing') return null
+  if (!data) return <FinancesRouteError />
   return <FinancesWorkspace workspace={data} view={(routeId && VIEW_BY_ROUTE_ID[routeId]) || 'summary'} />
 }

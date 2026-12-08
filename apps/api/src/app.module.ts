@@ -13,7 +13,7 @@ import { ExpensesModule } from './expenses/expenses.module';
 import { SavingsPlacesModule } from './savings-places/savings-places.module';
 import { FinancesModule } from './finances/finances.module';
 import { GoalsModule } from './goals/goals.module';
-import { FinancialOnboardingModule } from './financial-onboarding/financial-onboarding.module';
+import { OnboardingModule } from './onboarding/onboarding.module';
 import { ContributionsModule } from './contributions/contributions.module';
 import { HomeModule } from './home/home.module';
 import { MastraIntegrationModule } from './mastra/mastra.module';
@@ -37,7 +37,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     SavingsPlacesModule,
     FinancesModule,
     GoalsModule,
-    FinancialOnboardingModule,
+    OnboardingModule,
     ContributionsModule,
     HomeModule,
     WhatsappModule,

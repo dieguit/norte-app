@@ -41,15 +41,27 @@ function setup({ withChannel = true } = {}) {
     markSent: vi.fn().mockResolvedValue(undefined),
     markClosed: vi.fn().mockResolvedValue(undefined),
   };
+  const route = vi.fn().mockResolvedValue('agent');
   const cron = new NotificationsCron(
     mastra as never,
     withChannel ? ({ key: 'whatsapp', adapter } as never) : null,
     notifications as never,
+    { route } as never,
   );
-  return { cron, memory, adapter, notifications, calls };
+  return { cron, memory, adapter, notifications, calls, route };
 }
 
 describe('NotificationsCron', () => {
+  it('skips timeout and due deliveries while onboarding', async () => {
+    const { cron, notifications, adapter, route } = setup();
+    route.mockResolvedValue('onboarding');
+    notifications.closeExpired.mockResolvedValue([delivery(1)]);
+    notifications.claimDue.mockResolvedValue([delivery(2)]);
+    await cron.run(NOW);
+    expect(adapter.postMessage).not.toHaveBeenCalled();
+    expect(notifications.markClosed).toHaveBeenCalledWith('n2');
+    expect(notifications.markSent).not.toHaveBeenCalled();
+  });
   it('does nothing without a chat channel', async () => {
     const { cron, notifications } = setup({ withChannel: false });
     await cron.run(NOW);

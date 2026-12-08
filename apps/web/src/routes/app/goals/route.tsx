@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { getGoalsWorkspace } from '../../../features/goals/goals.functions'
-import { FinancialOnboarding } from '../-components/FinancialOnboarding'
 import { GoalsEmpty, GoalsError, GoalsLoading } from './-components/GoalsRouteStates'
 import { GoalsWorkspace } from './-components/GoalsWorkspace'
 import { GoalCreationSheet } from './-components/GoalCreationSheet'
@@ -18,7 +17,7 @@ export const Route = createFileRoute('/app/goals')({
       { name: 'robots', content: 'noindex, nofollow' },
     ],
   }),
-  loader: () => getGoalsWorkspace(),
+  loader: ({ context }) => context.profile === 'missing' ? null : getGoalsWorkspace(),
   pendingMs: 0,
   pendingMinMs: 300,
   pendingComponent: GoalsLoading,
@@ -48,7 +47,8 @@ function GoalsLayout() {
   } | null>(null)
   const [completionGoalId, setCompletionGoalId] = useState<string | null>(null)
 
-  if (data.profile === 'missing') return <FinancialOnboarding />
+  if (!data) return null
+  if (data.profile === 'missing') return <GoalsRouteError />
 
   const hasGoals = data.workspace.groups.some((group) => group.goals.length > 0)
   return (

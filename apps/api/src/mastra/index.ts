@@ -21,6 +21,7 @@ export function createMastra(
     main?: Parameters<typeof createNorteAgent>[1]['main'];
     domainModels?: Parameters<typeof createNorteAgent>[1]['domainModels'];
     guard?: Parameters<typeof createNorteAgent>[1]['guard'];
+    baselineSummary?: Parameters<typeof createNorteAgent>[1]['baselineSummary'];
     scorers?: NonNullable<ConstructorParameters<typeof Mastra>[0]>['scorers'];
   },
 ): Mastra {

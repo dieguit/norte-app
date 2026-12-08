@@ -20,6 +20,25 @@ describe('domain routing', () => {
     ]),
   ) as unknown as Parameters<typeof createDomainProcessor>[0];
 
+  function containsSystemMessage(output: unknown, content: string): boolean {
+    if (
+      !output ||
+      typeof output !== 'object' ||
+      !('systemMessages' in output) ||
+      !Array.isArray(output.systemMessages)
+    )
+      return false;
+    return output.systemMessages.some((message: unknown) => {
+      if (!message || typeof message !== 'object') return false;
+      return (
+        'role' in message &&
+        message.role === 'system' &&
+        'content' in message &&
+        message.content === content
+      );
+    });
+  }
+
   it.each([
     [['advice', 'notifications', 'finances', 'goals'], 'goals'],
     [['advice', 'notifications', 'finances'], 'finances'],
@@ -76,6 +95,22 @@ describe('domain routing', () => {
       >[0]);
       expect(result).not.toHaveProperty('model');
     }
+  });
+
+  it('includes the baseline as a single system paragraph', async () => {
+    const processor = createDomainProcessor(modelDomains);
+    const requestContext = new RequestContext();
+    const baseline = 'Punto de partida confirmado el 2026-12-01 (ARS por mes).';
+    requestContext.set('norteBaseline', baseline);
+    const result = (await processor.processInputStep!({
+      requestContext,
+      state: {},
+      systemMessages: [],
+      messages: [],
+    } as unknown as Parameters<
+      NonNullable<typeof processor.processInputStep>
+    >[0])) as unknown;
+    expect(containsSystemMessage(result, baseline)).toBe(true);
   });
 
   it('uses the domain model instead of the default during an agent run', async () => {

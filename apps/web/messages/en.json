@@ -1,5 +1,12 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
+  "dashboard_locked_title": "Complete your starting point in the Norte chat",
+  "dashboard_locked_description": "Norte guides you step by step on WhatsApp or Telegram. In about 10 minutes, you'll confirm how much you can save each month and unlock your dashboard.",
+  "dashboard_locked_cta": "How to start or resume",
+  "dashboard_capacity_title": "Your monthly savings capacity",
+  "dashboard_no_goals": "You don't have any goals yet, and that's fine. Create the first one whenever you're ready and we'll plan it together.",
+  "dashboard_first_goal": "Create my first goal",
+  "chat_link_instructions": "If you haven't linked your account yet, message Norte on WhatsApp or Telegram and open the link it sends you. If you've already linked your account, return to the same chat and pick up where you left off.",
   "meta_title": "Norte | Plan your financial goals and save with direction",
   "meta_description": "Norte is a free app to plan financial goals, track savings in pesos or dollars, and see whether each expense moves you closer to your goals.",
   "meta_og_title": "Norte | Your financial north, before you decide",

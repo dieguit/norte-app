@@ -10,6 +10,7 @@ import {
   timestamp,
   check,
   index,
+  unique,
   uniqueIndex,
   uuid,
   varchar,
@@ -21,6 +22,51 @@ import {
   moneyAmount,
   timestamps,
 } from '../database/columns';
+import type { Level } from '../onboarding/onboarding.types';
+
+export const budgetCategories = pgTable(
+  'budget_categories',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id').notNull(),
+    standardKey: text('standard_key'),
+    name: text('name').notNull(),
+    normalizedName: text('normalized_name').notNull(),
+    level: text('level').$type<Level>().notNull(),
+    custom: boolean('custom').notNull(),
+    visible: boolean('visible').notNull(),
+    pendingAmount: boolean('pending_amount').notNull(),
+  },
+  (t) => [
+    unique('budget_categories_user_normalized_name_key').on(
+      t.userId,
+      t.normalizedName,
+    ),
+    check(
+      'budget_categories_level_check',
+      sql`${t.level} in ('essential', 'reducible', 'treat')`,
+    ),
+  ],
+);
+
+export const creditCards = pgTable(
+  'credit_cards',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id').notNull(),
+    brand: text('brand').notNull(),
+    bank: text('bank').notNull(),
+    closingDay: integer('closing_day'),
+    dueDay: integer('due_day'),
+    ...timestamps(),
+  },
+  (t) => [
+    check(
+      'credit_cards_brand_check',
+      sql`${t.brand} in ('visa', 'master', 'amex', 'other')`,
+    ),
+  ],
+);
 
 export const financialProfiles = pgTable(
   'financial_profiles',
@@ -91,12 +137,25 @@ export const incomes = pgTable(
   'incomes',
   {
     ...commonEntryColumns(() => incomeSources.id),
+    endMonth: date('end_month', { mode: 'string' }),
+    payDay: integer('pay_day'),
+    isFixed: boolean('is_fixed'),
+    frequency: text('frequency'),
+    receivedMonth: date('received_month', { mode: 'string' }),
     ...timestamps(),
   },
   (table) => [
     index('incomes_user_id_idx').on(table.userId),
     check('incomes_amount_check', sql`${table.amount} > 0`),
     check('incomes_currency_check', currencyIn(table.currency)),
+    check(
+      'incomes_frequency_check',
+      sql`${table.frequency} in ('monthly', 'semiannual', 'once')`,
+    ),
+    check(
+      'incomes_end_month_check',
+      sql`${table.endMonth} is null or (${table.recurring} and ${table.endMonth} >= ${table.effectiveMonth})`,
+    ),
     check(
       'incomes_source_kind_check',
       sql`${table.sourceKind} in ('salary', 'independent', 'pension', 'rent', 'investments', 'family_support', 'asset_sale', 'bonus', 'occasional_work', 'gift_inheritance', 'refund', 'extraordinary_income', 'custom', 'uncategorized')`,
@@ -118,12 +177,38 @@ export const expenses = pgTable(
   {
     ...commonEntryColumns(() => expenseSources.id),
     endMonth: date('end_month', { mode: 'string' }),
+    categoryId: uuid('category_id').references(
+      (): AnyPgColumn => budgetCategories.id,
+      { onDelete: 'set null' },
+    ),
+    level: text('level'),
+    estimatedAmount: moneyAmount('estimated_amount'),
+    occurrenceAmount: moneyAmount('occurrence_amount'),
+    frequency: text('frequency'),
+    paymentMethod: text('payment_method'),
+    cardId: uuid('card_id').references((): AnyPgColumn => creditCards.id, {
+      onDelete: 'set null',
+    }),
+    isFixed: boolean('is_fixed'),
+    dueDay: integer('due_day'),
     ...timestamps(),
   },
   (table) => [
     index('expenses_user_id_idx').on(table.userId),
     check('expenses_amount_check', sql`${table.amount} > 0`),
     check('expenses_currency_check', currencyIn(table.currency)),
+    check(
+      'expenses_level_check',
+      sql`${table.level} in ('essential', 'reducible', 'treat')`,
+    ),
+    check(
+      'expenses_frequency_check',
+      sql`${table.frequency} in ('monthly', 'bimonthly', 'quarterly', 'annual')`,
+    ),
+    check(
+      'expenses_payment_method_check',
+      sql`${table.paymentMethod} in ('cash', 'transfer', 'debit', 'card')`,
+    ),
     check(
       'expenses_source_kind_check',
       sql`${table.sourceKind} in ('housing', 'school', 'health', 'loans', 'utilities', 'insurance', 'family_support', 'subscriptions', 'clothing', 'gift', 'family_help', 'occasional_health', 'maintenance', 'travel_leisure', 'technology', 'taxes_fees', 'custom', 'uncategorized')`,
@@ -134,7 +219,7 @@ export const expenses = pgTable(
     ),
     check(
       'expenses_end_month_check',
-      sql`(${table.recurring} = false and ${table.endMonth} is null) or (${table.recurring} = true and (${table.endMonth} is null or ${table.endMonth} > ${table.effectiveMonth}))`,
+      sql`${table.endMonth} is null or (${table.recurring} and ${table.endMonth} >= ${table.effectiveMonth})`,
     ),
   ],
 );

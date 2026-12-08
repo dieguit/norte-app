@@ -1,7 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { FinancialOnboardingSchema, type FinancialOnboardingInput } from '@repo/shared-types'
 import {
-  completeFinancialOnboardingServer,
   getFinancialAppStateServer,
   getFinancesWorkspaceServer,
 } from './financial.server'
@@ -60,9 +58,3 @@ export const updateExpense = createServerFn({ method: 'POST' })
 export const deleteExpense = createServerFn({ method: 'POST' })
   .validator((input: unknown) => deleteExpenseSchema.parse(input))
   .handler(deleteExpenseServer)
-
-export type CompleteFinancialOnboardingInput = FinancialOnboardingInput
-
-export const completeFinancialOnboarding = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => FinancialOnboardingSchema.parse(input))
-  .handler(({ data }) => completeFinancialOnboardingServer(data))

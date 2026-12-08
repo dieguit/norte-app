@@ -1,17 +1,30 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ProfileService } from './profile.service';
 
+const savingsCapacity = { amount: '50000.00', currency: 'ARS' };
+const baselineOnly = { profile: 'baseline_only', savingsCapacity };
+const onboardingBaselines = {
+  findFirst: vi
+    .fn()
+    .mockResolvedValue({ savingsCapacity: savingsCapacity.amount }),
+};
+
 describe('ProfileService.getProfile', () => {
-  it('returns missing unless the authenticated user has an initialized plan', async () => {
+  it('locks an existing user with goals but no confirmed baseline', async () => {
     const findFirst = vi.fn().mockResolvedValue(undefined);
+    const findGoal = vi.fn().mockResolvedValue({ id: 'existing-goal' });
     const service = new ProfileService({
-      query: { financialProfiles: { findFirst } },
+      query: {
+        onboardingBaselines: { findFirst },
+        financialGoals: { findFirst: findGoal },
+      },
     } as never);
 
     await expect(service.getProfile('clerk-user')).resolves.toEqual({
       profile: 'missing',
     });
     expect(findFirst).toHaveBeenCalledOnce();
+    expect(findGoal).not.toHaveBeenCalled();
     const call = findFirst.mock.calls[0] as
       [{ where: { queryChunks: Array<{ value?: unknown }> } }] | undefined;
     expect(
@@ -20,9 +33,10 @@ describe('ProfileService.getProfile', () => {
   });
 
   it.each(['snapshot', 'allocation', 'goal'] as const)(
-    'returns missing when the initialized plan has no %s',
+    'returns baseline capacity when the initialized plan has no %s',
     async (missing) => {
       const query = {
+        onboardingBaselines,
         financialProfiles: {
           findFirst: vi.fn().mockResolvedValue({
             expensesKnowledge: 'unknown',
@@ -68,9 +82,9 @@ describe('ProfileService.getProfile', () => {
         },
       };
       const service = new ProfileService({ query } as never);
-      await expect(service.getProfile('clerk-user')).resolves.toEqual({
-        profile: 'missing',
-      });
+      await expect(service.getProfile('clerk-user')).resolves.toEqual(
+        baselineOnly,
+      );
     },
   );
 
@@ -139,6 +153,7 @@ describe('ProfileService.getProfile', () => {
     ]);
     const service = new ProfileService({
       query: {
+        onboardingBaselines,
         financialProfiles: { findFirst: findFirstProfile },
         incomes: { findMany: incomeFindMany },
         expenses: { findMany: expenseFindMany },
@@ -226,6 +241,7 @@ describe('ProfileService.getProfile', () => {
     };
     const service = new ProfileService({
       query: {
+        onboardingBaselines,
         financialProfiles: {
           findFirst: vi.fn().mockResolvedValue({
             expensesKnowledge: 'unknown',
@@ -311,6 +327,7 @@ describe('ProfileService.getProfile', () => {
     const fixedNow = new Date('2026-08-15T12:00:00Z');
     const service = new ProfileService({
       query: {
+        onboardingBaselines,
         financialProfiles: {
           findFirst: vi.fn().mockResolvedValue({
             userId: 'user_legacy',
@@ -372,6 +389,7 @@ describe('ProfileService.getProfile', () => {
     const fixedNow = new Date('2026-08-15T12:00:00Z');
     const service = new ProfileService({
       query: {
+        onboardingBaselines,
         financialProfiles: {
           findFirst: vi.fn().mockResolvedValue({
             userId: 'user_future',
@@ -433,6 +451,7 @@ describe('ProfileService.getProfile', () => {
     const fixedNow = new Date('2026-08-15T12:00:00Z');
     const service = new ProfileService({
       query: {
+        onboardingBaselines,
         financialProfiles: {
           findFirst: vi.fn().mockResolvedValue({
             userId: 'user_income',
@@ -508,6 +527,7 @@ describe('ProfileService.getProfile', () => {
     const fixedNow = new Date('2026-08-15T12:00:00Z');
     const service = new ProfileService({
       query: {
+        onboardingBaselines,
         financialProfiles: {
           findFirst: vi.fn().mockResolvedValue({
             userId: 'user_one_off',
@@ -567,7 +587,7 @@ describe('ProfileService.getProfile', () => {
     });
   });
 
-  it('returns missing when the user has no goal, snapshot, or allocation', async () => {
+  it('returns baseline capacity when the user has no goal, snapshot, or allocation', async () => {
     const profile = {
       userId: 'user_missing_data',
       baseCurrency: 'ARS',
@@ -597,6 +617,7 @@ describe('ProfileService.getProfile', () => {
 
     let service = new ProfileService({
       query: {
+        onboardingBaselines,
         financialProfiles: { findFirst: vi.fn().mockResolvedValue(profile) },
         financialGoals: { findFirst: vi.fn().mockResolvedValue(undefined) },
         incomes: { findMany: vi.fn().mockResolvedValue([]) },
@@ -609,12 +630,13 @@ describe('ProfileService.getProfile', () => {
         },
       },
     } as never);
-    await expect(service.getProfile('user_missing_data')).resolves.toEqual({
-      profile: 'missing',
-    });
+    await expect(service.getProfile('user_missing_data')).resolves.toEqual(
+      baselineOnly,
+    );
 
     service = new ProfileService({
       query: {
+        onboardingBaselines,
         financialProfiles: { findFirst: vi.fn().mockResolvedValue(profile) },
         financialGoals: { findFirst: vi.fn().mockResolvedValue(goal) },
         incomes: { findMany: vi.fn().mockResolvedValue([]) },
@@ -627,12 +649,13 @@ describe('ProfileService.getProfile', () => {
         },
       },
     } as never);
-    await expect(service.getProfile('user_missing_data')).resolves.toEqual({
-      profile: 'missing',
-    });
+    await expect(service.getProfile('user_missing_data')).resolves.toEqual(
+      baselineOnly,
+    );
 
     service = new ProfileService({
       query: {
+        onboardingBaselines,
         financialProfiles: { findFirst: vi.fn().mockResolvedValue(profile) },
         financialGoals: { findFirst: vi.fn().mockResolvedValue(goal) },
         incomes: { findMany: vi.fn().mockResolvedValue([]) },
@@ -645,14 +668,15 @@ describe('ProfileService.getProfile', () => {
         },
       },
     } as never);
-    await expect(service.getProfile('user_missing_data')).resolves.toEqual({
-      profile: 'missing',
-    });
+    await expect(service.getProfile('user_missing_data')).resolves.toEqual(
+      baselineOnly,
+    );
   });
 
   it('uses an explicit non-emergency goal target in the home projection', async () => {
     const service = new ProfileService({
       query: {
+        onboardingBaselines,
         financialProfiles: {
           findFirst: vi.fn().mockResolvedValue({
             userId: 'user_target',
@@ -732,6 +756,7 @@ describe('ProfileService.getProfile', () => {
 
     const service = new ProfileService({
       query: {
+        onboardingBaselines,
         financialProfiles: {
           findFirst: vi.fn().mockResolvedValue({
             userId: 'user_snapshot_goal',

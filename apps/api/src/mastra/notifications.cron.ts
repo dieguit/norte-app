@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { MASTRA } from '@mastra/nestjs';
 import type { Mastra } from '@mastra/core/mastra';
+import { OnboardingService } from '../onboarding/onboarding.service';
 import { NOTIFICATION_DEFINITIONS } from '../notifications/notification-definitions';
 import {
   NotificationsService,
@@ -21,10 +22,11 @@ export class NotificationsCron {
     @Inject(MASTRA) private readonly mastra: Mastra,
     @Inject(WHATSAPP_ADAPTER) private readonly channel: ChatChannel | null,
     private readonly notifications: NotificationsService,
+    private readonly onboarding: OnboardingService,
   ) {}
 
   // ponytail: assumes a single API instance (like pending actions); claims are unique-key safe, add row locks or pg-boss before scaling out.
-  @Cron('0,30 * * * *')
+  @Cron('*/15 * * * *')
   async tick() {
     try {
       await this.run(new Date());
@@ -37,7 +39,7 @@ export class NotificationsCron {
     const channel = this.channel;
     if (!channel) return;
     for (const delivery of await this.notifications.closeExpired(now)) {
-      await this.send(
+      await this.sendIfReady(
         channel,
         delivery,
         NOTIFICATION_DEFINITIONS[delivery.type].timeoutMessage,
@@ -50,13 +52,14 @@ export class NotificationsCron {
     }
     for (const delivery of await this.notifications.claimDue(now)) {
       try {
-        await this.send(
+        const sent = await this.sendIfReady(
           channel,
           delivery,
           NOTIFICATION_DEFINITIONS[delivery.type].message,
           now,
         );
-        await this.notifications.markSent(delivery.id, now);
+        if (sent) await this.notifications.markSent(delivery.id, now);
+        else await this.notifications.markClosed(delivery.id);
       } catch (error) {
         this.logger.error(
           `Notification ${delivery.id} failed: ${String(error)}`,
@@ -72,16 +75,18 @@ export class NotificationsCron {
     }
   }
 
-  private async send(
+  private async sendIfReady(
     channel: ChatChannel,
     { userId, jid }: NotificationDelivery,
     text: string,
     now: Date,
   ) {
+    if ((await this.onboarding.route(userId)) === 'onboarding') return false;
     await channel.adapter.postMessage(await channel.adapter.openDM(jid), text);
     await this.remember(channel, userId, text, now).catch((error: unknown) =>
       this.logger.warn(`Memory write failed for ${userId}: ${String(error)}`),
     );
+    return true;
   }
 
   // Proactive posts bypass the agent, so we store them in its memory for "Listo"/"sí" replies to make sense.

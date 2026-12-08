@@ -102,14 +102,22 @@ describe('financial access boundary', () => {
         income: { amount: '500000.00', currency: 'ARS' as const },
         expensesKnowledge: 'known' as const,
         expenses: { amount: '250000.00', currency: 'ARS' as const },
-        plannedContribution: { amount: '50000.00', currency: 'ARS' as const },
+        plan: {
+          fundingMethod: 'save',
+          destinationCurrency: 'ARS',
+          monthlyCommitment: { amount: '50000.00', currency: 'ARS' },
+          destinationAmount: { amount: '50000.00', currency: 'ARS' },
+          effectiveMonth: '2026-09',
+          allocationPercentage: '100.00',
+        },
         goal: {
           type: 'emergency_fund' as const,
           name: 'Colchón financiero',
           targetAmount: { amount: '1500000.00', currency: 'ARS' as const },
+          currentAmount: { amount: '0.00', currency: 'ARS' },
           emergencyFundMonths: 6,
         },
-        projectionState: 'available' as const,
+        previousMonthShortfalls: [],
       }
 
       vi.mocked(auth).mockResolvedValue({

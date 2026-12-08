@@ -87,6 +87,7 @@ export interface GoalsSourceIncomeRow {
   currency: string;
   recurring: boolean;
   effectiveMonth: string;
+  endMonth?: string | null;
 }
 
 export interface GoalsSourceExpenseRow {
@@ -141,6 +142,21 @@ export interface GoalsSourceRows {
   expenses: GoalsSourceExpenseRow[];
   contributions: GoalsSourceContributionRow[];
   completionWithdrawals: GoalsSourceCompletionWithdrawalRow[];
+}
+
+function mapFinancialRow(row: GoalsSourceIncomeRow | GoalsSourceExpenseRow) {
+  return {
+    id: row.id,
+    sourceKind: row.sourceKind,
+    sourceId: row.sourceId,
+    sourceName: row.sourceKind,
+    concept: row.concept,
+    amount: row.amount,
+    currency: row.currency as CurrencyCode,
+    recurring: row.recurring,
+    effectiveMonth: row.effectiveMonth,
+    endMonth: row.endMonth ?? null,
+  };
 }
 
 export function mapRowsToGoalsWorkspaceSource(
@@ -225,29 +241,8 @@ export function mapRowsToGoalsWorkspaceSource(
       goalId: row.goalId,
       percentage: row.percentage,
     })),
-    incomes: rows.incomes.map((row) => ({
-      id: row.id,
-      sourceKind: row.sourceKind,
-      sourceId: row.sourceId,
-      sourceName: row.sourceKind,
-      concept: row.concept,
-      amount: row.amount,
-      currency: row.currency as CurrencyCode,
-      recurring: row.recurring,
-      effectiveMonth: row.effectiveMonth,
-    })),
-    expenses: rows.expenses.map((row) => ({
-      id: row.id,
-      sourceKind: row.sourceKind,
-      sourceId: row.sourceId,
-      sourceName: row.sourceKind,
-      concept: row.concept,
-      amount: row.amount,
-      currency: row.currency as CurrencyCode,
-      recurring: row.recurring,
-      effectiveMonth: row.effectiveMonth,
-      endMonth: row.endMonth ?? null,
-    })),
+    incomes: rows.incomes.map(mapFinancialRow),
+    expenses: rows.expenses.map(mapFinancialRow),
     contributions,
     savingContributions: contributions,
     completionWithdrawals: rows.completionWithdrawals.map((row) => ({

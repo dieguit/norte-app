@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import type {
   ChannelConfig,
@@ -10,9 +11,12 @@ import type { Transcribe } from '../mastra/transcriber';
 import type { ChatChannel } from './whatsapp.adapter.provider';
 import type { WhatsappLinksService } from './whatsapp-links.service';
 import type { NotificationsService } from '../notifications/notifications.service';
+import type { OnboardingService } from '../onboarding/onboarding.service';
+import type { InboundMessage } from '../onboarding/onboarding.types';
 
 const logger = new Logger('ChatChannel');
 const turn = new AsyncLocalStorage<{ failed: boolean }>();
+const MAX_ATTACHMENT_BYTES = 10_000_000;
 
 type BlockReason = 'injection' | 'self_harm' | 'moderation' | 'other';
 
@@ -88,12 +92,14 @@ export function createWhatsappChannel({
   channel,
   links,
   notifications,
+  onboarding,
   transcribe,
   webAppUrl,
 }: {
   channel: ChatChannel;
   links: Pick<WhatsappLinksService, 'findUserByJid' | 'issueToken'>;
   notifications: Pick<NotificationsService, 'markAnswered'>;
+  onboarding: Pick<OnboardingService, 'route' | 'handle' | 'isProcessed'>;
   transcribe?: Transcribe;
   webAppUrl: string;
 }): ChannelConfig {
@@ -137,6 +143,64 @@ export function createWhatsappChannel({
     }
     await post('Listo, empezamos de cero 🧭');
   };
+  const resetCommand = (
+    ctx: ChannelHandlerContext,
+    userId: string,
+    post: Post,
+  ) => {
+    capture(userId, 'bot_command_used', { command: 'reset' });
+    return reset(ctx.mastra, userId, post);
+  };
+  const consumesCommand = async (
+    userId: string,
+    msg: InboundMessage,
+    post: Post,
+  ) => {
+    if ((await onboarding.route(userId)) !== 'onboarding')
+      return onboarding.isProcessed(userId, msg.id);
+    const { consumed } = await onboarding.handle(userId, [msg], post);
+    return consumed.includes(msg.id);
+  };
+  const loadBatch = async (
+    batch: Parameters<ChannelHandler>[1][],
+    route: 'agent' | 'onboarding',
+    userId: string,
+    post: Post,
+  ) => {
+    const remaining =
+      route === 'onboarding'
+        ? await onboardingBatch(batch, userId, onboarding, post)
+        : batch;
+    if (transcribe)
+      await Promise.all(
+        remaining.map((item) => transcribeAudio(item, transcribe)),
+      );
+    if (route !== 'onboarding') return remaining;
+    const { consumed } = await onboarding.handle(
+      userId,
+      remaining.map(toInbound),
+      post,
+    );
+    const consumedIds = new Set(consumed);
+    return remaining.filter(({ id }) => !consumedIds.has(id));
+  };
+  const captureReceived = async (
+    userId: string,
+    route: 'agent' | 'onboarding',
+    count: number,
+  ) => {
+    // Mark the check-in answered before processing so it cannot time out after the reply.
+    const isCheckinReply =
+      route === 'agent' &&
+      (await notifications.markAnswered(userId).catch((error: unknown) => {
+        logger.warn(`markAnswered failed for ${userId}: ${String(error)}`);
+        return false;
+      }));
+    capture(userId, 'bot_message_received', {
+      batched_count: count,
+      is_checkin_reply: isCheckinReply,
+    });
+  };
   return {
     // Mastra defaults to 'concurrent': messages sent mid-reply would start overlapping agent runs on the same chat.
     chatOptions: { concurrency: 'queue' },
@@ -164,72 +228,76 @@ export function createWhatsappChannel({
         const post = (text: string) => event.channel.post(text);
         const userId = await linkedUser(event.user.userId, post);
         if (!userId) return;
-        if (event.command.toLowerCase() === '/reset') {
-          capture(userId, 'bot_command_used', { command: 'reset' });
-          return reset(ctx.mastra, userId, post);
-        }
+        const raw = event.raw as { message_id?: number } | undefined;
+        const id =
+          typeof raw?.message_id === 'number'
+            ? `${event.channel.id}:${raw.message_id}`
+            : randomUUID();
+        if (
+          await consumesCommand(
+            userId,
+            {
+              id,
+              text: `${event.command} ${event.text}`.trim(),
+              attachments: [],
+            },
+            post,
+          )
+        )
+          return;
+        if (event.command.toLowerCase() === '/reset')
+          return resetCommand(ctx, userId, post);
         capture(userId, 'bot_command_used', { command: 'help' });
         await post(
           'Hola 👋 Escribime lo que necesites, por ejemplo "gasté 5 lucas en el súper". Con /reset empezamos la charla de cero.',
         );
       },
       onDirectMessage: async (thread, message, defaultHandler, ctx) => {
-        if (
-          message.author.isMe ||
-          (message.raw as { key?: { fromMe?: boolean } } | undefined)?.key
-            ?.fromMe
-        )
-          return;
+        if (sentByUs(message)) return;
         const post = (text: string) => thread.post(text);
         const userId = await linkedUser(message.author.userId, post);
         if (!userId) return;
-        if (message.text.trim().toLowerCase() === '/reset') {
-          capture(userId, 'bot_command_used', { command: 'reset' });
-          return reset(ctx.mastra, userId, post);
-        }
+        const route = await onboarding.route(userId);
+        const unique = [
+          ...new Map(
+            [...ctx.skipped, message].map((item) => [item.id, item]),
+          ).values(),
+        ];
+        const batch =
+          route === 'agent'
+            ? await unprocessedBatch(unique, userId, onboarding)
+            : unique;
+        const latest = batch.at(-1);
+        if (!latest) return;
+        if (isAgentReset(route, latest)) return resetCommand(ctx, userId, post);
         ctx.requestContext.set('userId', userId);
-        // Any reply closes the day-close check-in window, so no timeout message follows.
-        // ponytail: markAnswered runs here in onDirectMessage (after queue drain) because neither
-        // Mastra channels nor Chat SDK expose a pre-queue hook on message receipt. A reply queued
-        // behind a busy agent turn at the window boundary may still get the timeout message.
-        // Upgrade when Chat SDK adds onEnqueue/pre-dispatch hooks or custom StateAdapter queue observation.
-        const isCheckinReply = await notifications
-          .markAnswered(userId)
-          .catch((error: unknown) => {
-            logger.warn(`markAnswered failed for ${userId}: ${String(error)}`);
-            return false;
-          });
-        const batch = [...ctx.skipped, message];
-        capture(userId, 'bot_message_received', {
-          batched_count: batch.length,
-          is_checkin_reply: isCheckinReply,
-        });
-        const react = (emoji: string, remove = false) =>
-          Promise.all(
-            batch.map((m) =>
-              (remove
-                ? thread.adapter.removeReaction(thread.id, m.id, emoji)
-                : thread.adapter.addReaction(thread.id, m.id, emoji)
-              ).catch((error: unknown) =>
-                logger.warn(
-                  `Reaction ${emoji} failed on ${m.id}: ${String(error)}`,
-                ),
+        await captureReceived(userId, route, batch.length);
+        const react = batchReactions(thread, batch);
+        await react('👀');
+        const state = { failed: false };
+        try {
+          const remaining = await loadBatch(batch, route, userId, post);
+          const agentMessage = remaining.at(-1);
+          if (!agentMessage) return;
+          if (isOnboardingReset(route, agentMessage))
+            return await resetCommand(ctx, userId, post);
+          // shortcut: Mastra's default handler closes over this mutable array; use a batch override when the SDK exposes one.
+          (ctx.skipped as Parameters<ChannelHandler>[1][]).splice(
+            0,
+            ctx.skipped.length,
+            ...remaining.slice(0, -1),
+          );
+          await turn.run(state, () =>
+            defaultHandler(
+              withSpanishBlocks(thread, (reason) =>
+                capture(userId, 'bot_message_blocked', { reason }),
               ),
+              agentMessage,
             ),
           );
-        await react('👀');
-        if (transcribe)
-          await Promise.all(batch.map((m) => transcribeAudio(m, transcribe)));
-        const state = { failed: false };
-        await turn.run(state, () =>
-          defaultHandler(
-            withSpanishBlocks(thread, (reason) =>
-              capture(userId, 'bot_message_blocked', { reason }),
-            ),
-            message,
-          ),
-        );
-        await react('👀', true);
+        } finally {
+          await react('👀', true);
+        }
         if (state.failed) {
           capture(userId, 'bot_reply_failed');
           await react('😢');
@@ -240,5 +308,111 @@ export function createWhatsappChannel({
       const userId = await links.findUserByJid(message.author.userId);
       return userId ? `user:${userId}` : defaultResourceId;
     },
+  };
+}
+
+type ChatMessage = Parameters<ChannelHandler>[1];
+function batchReactions(
+  thread: Parameters<ChannelHandler>[0],
+  batch: ChatMessage[],
+) {
+  return (emoji: string, remove = false) =>
+    Promise.all(
+      batch.map(({ id }) =>
+        (remove
+          ? thread.adapter.removeReaction(thread.id, id, emoji)
+          : thread.adapter.addReaction(thread.id, id, emoji)
+        ).catch((error: unknown) =>
+          logger.warn(`Reaction ${emoji} failed on ${id}: ${String(error)}`),
+        ),
+      ),
+    );
+}
+const isReset = (message: ChatMessage) =>
+  message.text?.trim().toLowerCase() === '/reset';
+const isOnboardingReset = (
+  route: 'agent' | 'onboarding',
+  message: ChatMessage,
+) => route === 'onboarding' && isReset(message);
+const isAgentReset = (route: 'agent' | 'onboarding', message: ChatMessage) =>
+  route === 'agent' && isReset(message);
+const sentByUs = (message: ChatMessage) =>
+  message.author.isMe ||
+  (message.raw as { key?: { fromMe?: boolean } } | undefined)?.key?.fromMe;
+
+async function unprocessedBatch(
+  batch: ChatMessage[],
+  userId: string,
+  onboarding: Pick<OnboardingService, 'isProcessed'>,
+) {
+  const processed = await Promise.all(
+    batch.map(({ id }) => onboarding.isProcessed(userId, id)),
+  );
+  return batch.filter((_, i) => !processed[i]);
+}
+
+async function onboardingBatch(
+  batch: ChatMessage[],
+  userId: string,
+  onboarding: Pick<OnboardingService, 'isProcessed'>,
+  post: (text: string) => Promise<unknown>,
+) {
+  const accepted: ChatMessage[] = [];
+  for (const item of batch) {
+    if (await onboarding.isProcessed(userId, item.id)) continue;
+    if (await attachmentsWithinLimits(item)) accepted.push(item);
+    else
+      await post(
+        'Podés mandar hasta 5 adjuntos por mensaje, de hasta 10 MB cada uno. ¿Me los reenviás en mensajes más chicos?',
+      );
+  }
+  return accepted;
+}
+
+async function attachmentsWithinLimits(message: Parameters<ChannelHandler>[1]) {
+  if (
+    message.attachments.length > 5 ||
+    message.attachments.some(
+      ({ size, data }) =>
+        (size ?? 0) > MAX_ATTACHMENT_BYTES ||
+        (Buffer.isBuffer(data) ? data.byteLength : (data?.size ?? 0)) >
+          MAX_ATTACHMENT_BYTES,
+    )
+  )
+    return false;
+  for (const attachment of message.attachments) {
+    if (!attachment.fetchData || attachment.type === 'video') continue;
+    try {
+      const data = await attachment.fetchData();
+      if (data.byteLength > MAX_ATTACHMENT_BYTES) return false;
+      attachment.fetchData = () => Promise.resolve(data);
+    } catch (error) {
+      attachment.fetchData = () =>
+        Promise.reject(
+          error instanceof Error ? error : new Error(String(error)),
+        );
+    }
+  }
+  return true;
+}
+
+function toInbound(message: Parameters<ChannelHandler>[1]): InboundMessage {
+  return {
+    id: message.id,
+    text: message.text,
+    attachments: message.attachments.flatMap((attachment) => {
+      const { fetchData, mimeType, type } = attachment;
+      if (!fetchData || (type !== 'image' && type !== 'file')) return [];
+      return [
+        {
+          kind: type,
+          mimeType,
+          fetchData: async () => {
+            const data = await fetchData();
+            return Buffer.isBuffer(data) ? data : Buffer.from(data);
+          },
+        },
+      ];
+    }),
   };
 }

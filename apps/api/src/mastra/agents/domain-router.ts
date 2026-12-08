@@ -144,10 +144,12 @@ export function createDomainProcessor(
       const previous = (state.domainInstructions as string[] | undefined) ?? [];
       // Mastra's skill listing prompts the model to load every skill; the header tells it this one is already in context.
       const categories: unknown = requestContext?.get('norteCategories');
+      const baseline: unknown = requestContext?.get('norteBaseline');
       const { today, month } = todayInArgentina();
       // The date in context replaces a getCurrentDate tool step (~3 s) on relative-date turns.
       const instructions = [
         `Hoy es ${today} (mes ${month}), hora de Argentina.`,
+        ...(typeof baseline === 'string' ? [baseline] : []),
         ...selected.map((name) => {
           const text = `Skill "${name}" ya cargada (no llames a skill para cargarla):\n${domains[name].skill.instructions}`;
           return name === 'finances' && categories

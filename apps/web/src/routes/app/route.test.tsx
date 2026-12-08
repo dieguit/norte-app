@@ -10,14 +10,14 @@ import {
 } from '@tanstack/react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getFinancialAppState } from '../../features/financial/financial.functions'
-import type { RoadmapData } from '@repo/shared-types'
-import { FinancialOnboarding } from './-components/FinancialOnboarding'
-import { Home } from './-components/Home'
+import { getHomeRoadmap } from '../../features/home/home.functions'
+import { Route as IndexRoute } from './index'
 import { Route as rootRoute } from '../__root'
 import { Route as AppRoute } from './route'
 
 const analytics = vi.hoisted(() => ({
   identify: vi.fn(),
+  capture: vi.fn(),
   provider: vi.fn(),
   reset: vi.fn(),
   user: {
@@ -54,6 +54,7 @@ vi.mock('@posthog/react', () => ({
   },
   usePostHog: () => ({
     identify: analytics.identify,
+    capture: analytics.capture,
     reset: analytics.reset,
   }),
 }))
@@ -70,8 +71,14 @@ vi.mock('../../features/financial/financial.functions', () => ({
   getFinancialAppState: vi.fn(),
 }))
 
+vi.mock('../../features/home/home.functions', () => ({
+  getHomeRoadmap: vi.fn(),
+}))
+
 afterEach(() => {
   cleanup()
+  localStorage.clear()
+  analytics.capture.mockClear()
   analytics.identify.mockClear()
   analytics.provider.mockClear()
   analytics.reset.mockClear()
@@ -83,7 +90,7 @@ afterEach(() => {
   }
 })
 
-const emptyRoadmap: RoadmapData = {
+const emptyRoadmap = {
   undatedObjectives: [],
   futureMonths: [],
   currentMonth: {
@@ -106,26 +113,22 @@ function createTestRouter() {
     getParentRoute: () => rootRoute,
   } as any)
 
-  const childRoute = createRoute({
+  const childRoute = IndexRoute.update({
     getParentRoute: () => appRoute,
+    id: '/',
     path: '/',
-    component: () => {
-      const context = AppRoute.useRouteContext()
-      return context.profile === 'missing' ? (
-        <FinancialOnboarding />
-      ) : (
-        <Home home={context.home} roadmap={emptyRoadmap} />
-      )
-    },
-  })
+  } as any)
+  const goalsRoute = createRoute({ getParentRoute: () => appRoute, path: '/goals' })
+  const linkRoute = createRoute({ getParentRoute: () => rootRoute, path: '/link/whatsapp' })
 
-  const routeTree = rootRoute.addChildren([appRoute.addChildren([childRoute])])
+  const routeTree = rootRoute.addChildren([appRoute.addChildren([childRoute, goalsRoute]), linkRoute])
   const history = createMemoryHistory({ initialEntries: ['/app'] })
   return createRouter({ routeTree, history })
 }
 
 describe('App route layout', () => {
   it('renders AppShell with main navigation around /app outlet', async () => {
+    vi.mocked(getHomeRoadmap).mockResolvedValue({ roadmap: emptyRoadmap, completionGoals: [] })
     vi.mocked(getFinancialAppState).mockResolvedValue({
       profile: 'present',
       home: {
@@ -156,6 +159,34 @@ describe('App route layout', () => {
 
     expect(await screen.findByRole('heading', { name: /Inicio/ })).toBeDefined()
     expect(screen.getAllByRole('navigation', { name: 'Navegación principal' })).toHaveLength(2)
+  })
+
+  it('locks /app without a baseline', async () => {
+    vi.mocked(getFinancialAppState).mockResolvedValue({ profile: 'missing' })
+    render(<RouterProvider router={createTestRouter()} />)
+
+    expect(await screen.findByRole('heading', { name: 'Completá tu punto de partida en el chat de Norte' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Cómo empezar o retomar' }).getAttribute('href')).toBe('/link/whatsapp')
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(analytics.capture).not.toHaveBeenCalled()
+  })
+
+  it('renders capacity and a link to goals after baseline confirmation, tracking only the first view', async () => {
+    vi.mocked(getFinancialAppState).mockResolvedValue({
+      profile: 'baseline_only',
+      savingsCapacity: { amount: '50000.00', currency: 'ARS' },
+    })
+    const view = render(<RouterProvider router={createTestRouter()} />)
+
+    expect(await screen.findByRole('heading', { name: 'Tu capacidad de ahorro mensual' })).toBeDefined()
+    expect(screen.getByText('$ 50.000,00')).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Crear mi primer objetivo' }).getAttribute('href')).toBe('/app/goals')
+    await waitFor(() => expect(analytics.capture).toHaveBeenCalledExactlyOnceWith('dashboard_abierto'))
+    view.unmount()
+
+    render(<RouterProvider router={createTestRouter()} />)
+    await screen.findByRole('heading', { name: 'Tu capacidad de ahorro mensual' })
+    expect(analytics.capture).toHaveBeenCalledOnce()
   })
 
   it('provides PostHog and identifies the authenticated Clerk user', async () => {
