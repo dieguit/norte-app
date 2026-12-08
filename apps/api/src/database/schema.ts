@@ -58,6 +58,8 @@ export const schema = {
 
 export type Schema = typeof schema;
 export * from '../onboarding/onboarding.schema';
+// Playwright's CJS interop can't see star re-exports; e2e seed imports this by name.
+export { onboardingBaselines } from '../onboarding/onboarding.schema';
 export {
   allocationPlanEntries,
   allocationPlanSnapshots,
