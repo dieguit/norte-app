@@ -162,6 +162,20 @@
       "when": 1792617711082,
       "tag": "0022_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796398109140,
+      "tag": "0023_onboarding_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796755324278,
+      "tag": "0024_onboarding_expense_categories",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { onboardingDrafts } from './legacy.schema';
+import * as onboarding from '../onboarding/onboarding.schema';
 import {
   allocationPlanEntries,
   allocationPlanSnapshots,
@@ -29,6 +30,7 @@ import {
 } from '../notifications/notifications.schema';
 
 export const schema = {
+  ...onboarding,
   onboardingDrafts,
   financialProfiles,
   incomes,
@@ -55,6 +57,9 @@ export const schema = {
 };
 
 export type Schema = typeof schema;
+export * from '../onboarding/onboarding.schema';
+// Playwright's CJS interop can't see star re-exports; e2e seed imports this by name.
+export { onboardingBaselines } from '../onboarding/onboarding.schema';
 export {
   allocationPlanEntries,
   allocationPlanSnapshots,

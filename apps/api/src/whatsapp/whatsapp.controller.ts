@@ -18,6 +18,7 @@ import { ZodValidationPipe } from 'nestjs-zod';
 import type { Request } from 'express';
 import { getPostHog, linkDistinctId } from '../analytics/posthog';
 import type { Env } from '../config/env';
+import { OnboardingService } from '../onboarding/onboarding.service';
 import { ClerkAuthGuard } from '../profile/clerk-auth.guard';
 import {
   WHATSAPP_ADAPTER,
@@ -45,6 +46,7 @@ export class WhatsappController {
     private readonly links: WhatsappLinksService,
     @Inject(WHATSAPP_ADAPTER) private readonly channel: ChatChannel | null,
     config: ConfigService<Env>,
+    private readonly onboarding: OnboardingService,
   ) {
     this.clerk = createClerkClient({
       secretKey: config.getOrThrow('CLERK_SECRET_KEY'),
@@ -81,11 +83,24 @@ export class WhatsappController {
       });
       try {
         if (this.channel) {
-          const { firstName } = await this.clerk.users.getUser(userId);
-          await this.channel.adapter.postMessage(
-            await this.channel.adapter.openDM(jid),
-            `Hola${firstName ? ` ${firstName}` : ''}! Ya asociamos este número a tu usuario de Norte. Te cuento qué podés hacer en este asistente?`,
-          );
+          const { adapter } = this.channel;
+          const post = async (text: string) =>
+            adapter.postMessage(await adapter.openDM(jid), text);
+          const route = await this.onboarding.route(userId);
+          const firstName = (
+            await this.clerk.users.getUser(userId).catch(() => null)
+          )?.firstName;
+          if (route === 'onboarding') {
+            await this.onboarding.start(
+              userId,
+              { name: firstName ?? undefined },
+              post,
+            );
+          } else {
+            await post(
+              `Hola${firstName ? ` ${firstName}` : ''}! Ya asociamos este número a tu usuario de Norte. Te cuento qué podés hacer en este asistente?`,
+            );
+          }
         }
       } catch (error) {
         this.logger.warn(`WhatsApp link confirmation failed: ${String(error)}`);

@@ -53,16 +53,20 @@ describe('GET /me/profile', () => {
     expect(getProfile).not.toHaveBeenCalled();
   });
 
-  it('uses only the verified Clerk subject and returns the profile response', async () => {
+  it('uses only the verified Clerk subject and serializes the goal-free profile', async () => {
     vi.mocked(verifyToken).mockResolvedValueOnce({
       sub: 'verified-user',
       iss: 'https://clerk.example.test',
     } as never);
-    getProfile.mockResolvedValueOnce({ profile: 'missing' });
+    const profile = {
+      profile: 'baseline_only',
+      savingsCapacity: { amount: '50000.00', currency: 'ARS' },
+    };
+    getProfile.mockResolvedValueOnce(profile);
     await request(app.getHttpServer())
       .get('/me/profile?userId=attacker')
       .set('Authorization', 'Bearer verified')
-      .expect(200, { profile: 'missing' });
+      .expect(200, profile);
     expect(getProfile).toHaveBeenCalledWith('verified-user');
   });
 

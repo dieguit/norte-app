@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { linkDistinctId, setPostHog } from '../analytics/posthog';
 import { createWhatsappChannel } from './whatsapp-channel';
 import type { ChatChannel } from './whatsapp.adapter.provider';
+import type { OnboardingService } from '../onboarding/onboarding.service';
 
 type HandlerArgs = Parameters<ChannelHandler>;
 
@@ -24,11 +25,21 @@ function setup(
   const notifications = {
     markAnswered: vi.fn().mockResolvedValue(true),
   };
+  const onboarding = {
+    route: vi.fn().mockResolvedValue('agent'),
+    handle: vi.fn<OnboardingService['handle']>((_userId, batch) =>
+      Promise.resolve({ consumed: batch.map(({ id }) => id) }),
+    ),
+    isProcessed: vi
+      .fn<OnboardingService['isProcessed']>()
+      .mockResolvedValue(false),
+  };
   const transcribe = vi.fn().mockResolvedValue('gasté 5 lucas en el súper');
   const channel = createWhatsappChannel({
     channel: { key: channelKey, adapter: {} as never },
     links,
     notifications,
+    onboarding,
     transcribe,
     webAppUrl: 'https://app.norte.test',
   });
@@ -87,6 +98,7 @@ function setup(
     slash,
     links,
     notifications,
+    onboarding,
     thread,
     adapter,
     defaultHandler,
@@ -100,6 +112,162 @@ function setup(
 }
 
 describe('createWhatsappChannel', () => {
+  it('does not send a replayed onboarding confirmation to the agent after completion', async () => {
+    const { send, onboarding, defaultHandler } = setup('user_1');
+    onboarding.isProcessed.mockResolvedValue(true);
+    await send({ userId: 'jid', isMe: false }, 'Confirmo');
+    expect(onboarding.isProcessed).toHaveBeenCalledWith('user_1', 'm1');
+    expect(defaultHandler).not.toHaveBeenCalled();
+  });
+
+  it('uses the last unprocessed message when a replay is at the end of the agent batch', async () => {
+    const { send, ctx, onboarding, defaultHandler } = setup('user_1');
+    const next = {
+      id: 'next',
+      text: 'gasté 500',
+      attachments: [],
+    } as unknown as HandlerArgs[1];
+    ctx.skipped.push(next);
+    onboarding.isProcessed.mockImplementation((_userId, id) =>
+      Promise.resolve(id === 'm1'),
+    );
+    await send({ userId: 'jid', isMe: false }, 'Confirmo');
+    expect(defaultHandler).toHaveBeenCalledWith(expect.anything(), next);
+    expect(ctx.skipped).toEqual([]);
+  });
+
+  it('forwards only unconsumed messages in the original batch order', async () => {
+    const { send, ctx, onboarding, defaultHandler } = setup('user_1');
+    const confirm = {
+      id: 'confirm',
+      text: 'Confirmo',
+      attachments: [],
+    } as unknown as HandlerArgs[1];
+    const next = {
+      id: 'next',
+      text: 'gasté 500',
+      attachments: [],
+    } as unknown as HandlerArgs[1];
+    ctx.skipped.push(confirm, next);
+    onboarding.route.mockResolvedValue('onboarding');
+    onboarding.handle.mockResolvedValue({ consumed: ['confirm'] });
+    defaultHandler.mockImplementation((_thread, latest: HandlerArgs[1]) => {
+      expect([...ctx.skipped, latest].map(({ id }) => id)).toEqual([
+        'next',
+        'm1',
+      ]);
+      return Promise.resolve();
+    });
+    await send({ userId: 'jid', isMe: false }, 'y pagué 1000');
+    expect(defaultHandler).toHaveBeenCalledOnce();
+  });
+
+  it.each(['count', 'declared size', 'actual size'])(
+    'rejects attachments over the %s limit before the machine sees them',
+    async (limit) => {
+      const { send, onboarding, thread, defaultHandler } = setup('user_1');
+      onboarding.route.mockResolvedValue('onboarding');
+      const attachment = {
+        type: 'file',
+        size: limit === 'declared size' ? 10_000_001 : undefined,
+        fetchData: vi
+          .fn()
+          .mockResolvedValue(
+            Buffer.alloc(limit === 'actual size' ? 10_000_001 : 0),
+          ),
+      };
+      await send(
+        { userId: 'jid', isMe: false },
+        '',
+        Array.from({ length: limit === 'count' ? 6 : 1 }, () => attachment),
+      );
+      expect(attachment.fetchData).toHaveBeenCalledTimes(
+        limit === 'actual size' ? 1 : 0,
+      );
+      expect(thread.post).toHaveBeenCalledWith(
+        expect.stringContaining('5 adjuntos'),
+      );
+      expect(onboarding.handle).toHaveBeenCalledWith(
+        'user_1',
+        [],
+        expect.any(Function),
+      );
+      expect(defaultHandler).not.toHaveBeenCalled();
+    },
+  );
+
+  it('routes a transcribed batch with fetchable files to onboarding before /reset', async () => {
+    const { send, ctx, onboarding, defaultHandler, memory, adapter } =
+      setup('user_1');
+    onboarding.route.mockResolvedValue('onboarding');
+    ctx.skipped.push({
+      id: 'queued',
+      text: '',
+      attachments: [
+        { type: 'audio', fetchData: () => Promise.resolve(Buffer.from('ogg')) },
+        {
+          type: 'file',
+          mimeType: 'application/pdf',
+          fetchData: () => Promise.resolve(new Uint8Array([7]).buffer),
+        },
+        { type: 'image' },
+      ],
+    } as HandlerArgs[1]);
+    await send({ userId: 'jid', isMe: false }, '/reset');
+    expect(onboarding.handle).toHaveBeenCalledWith(
+      'user_1',
+      [
+        {
+          id: 'queued',
+          text: 'gasté 5 lucas en el súper',
+          attachments: [
+            {
+              kind: 'file',
+              mimeType: 'application/pdf',
+              fetchData: expect.any(Function) as unknown,
+            },
+          ],
+        },
+        { id: 'm1', text: '/reset', attachments: [] },
+      ],
+      expect.any(Function),
+    );
+    const [
+      {
+        attachments: [file],
+      },
+    ] = onboarding.handle.mock.calls[0][1];
+    expect(await file.fetchData()).toEqual(Buffer.from([7]));
+    expect(defaultHandler).not.toHaveBeenCalled();
+    expect(memory.deleteThread).not.toHaveBeenCalled();
+    expect(adapter.removeReaction).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['agent', 'onboarding'])(
+    'uses the agent for %s route on pass',
+    async (route) => {
+      const { onboarding, send, defaultHandler } = setup('user_1');
+      onboarding.route.mockResolvedValue(route);
+      onboarding.handle.mockResolvedValue({ consumed: [] });
+      await send({ userId: 'jid', isMe: false }, 'gasté 500');
+      expect(onboarding.handle).toHaveBeenCalledTimes(
+        route === 'onboarding' ? 1 : 0,
+      );
+      expect(defaultHandler).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('delegates Telegram slash commands to onboarding', async () => {
+    const { onboarding, slash, memory } = setup('user_1', 'telegram');
+    onboarding.route.mockResolvedValue('onboarding');
+    await slash('/reset');
+    expect(onboarding.handle).toHaveBeenCalledWith(
+      'user_1',
+      [{ id: expect.any(String) as unknown, text: '/reset', attachments: [] }],
+      expect.any(Function),
+    );
+    expect(memory.deleteThread).not.toHaveBeenCalled();
+  });
   it('only handles DMs', () => {
     const { channel } = setup(null);
     expect(channel.handlers?.onMention).toBe(false);

@@ -9,15 +9,17 @@ import { roles } from '../../config/llm.config';
 const env = {
   LLM_BASE_URL: 'http://127.0.0.1:4999/v1',
   LLM_API_KEY: 'k',
-  LLM_MODEL: 'agy/gemini-3.8-flash-low',
-  LLM_GUARD_MODEL: 'agy/gemini-3.5-flash-lite',
+  OPENAI_API_KEY: 'openai-key',
 };
 
 describe('norte agent', () => {
   it('uses the main role effort unless overridden', async () => {
     const normal = createNorteAgent(env, { services: {} as never });
     expect((await normal.getDefaultOptions()).providerOptions).toEqual({
-      omniroute: { reasoningEffort: roles.main.effort },
+      openai: {
+        reasoningEffort: roles.main.effort,
+        promptCacheKey: 'norte-agent',
+      },
     });
     const bench = createNorteAgent(env, {
       services: {} as never,

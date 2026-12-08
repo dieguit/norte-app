@@ -5,6 +5,13 @@ import { Route } from './whatsapp'
 
 vi.mock('@/features/whatsapp/whatsapp-link.functions', () => ({ claimWhatsappLink: vi.fn() }))
 
+it('shows linking instructions without trying to claim an absent token', async () => {
+  vi.mocked(claimWhatsappLink).mockClear()
+  const loader = Route.options.loader as (ctx: unknown) => Promise<unknown>
+  await expect(loader({ deps: {} })).resolves.toBeNull()
+  expect(claimWhatsappLink).not.toHaveBeenCalled()
+})
+
 it('sends signed-out users back to the link after sign-in', async () => {
   vi.mocked(claimWhatsappLink).mockRejectedValue(redirect({ to: '/sign-in/$', params: { _splat: '' } }))
   const loader = Route.options.loader as (ctx: unknown) => Promise<unknown>

@@ -1,0 +1,33 @@
+Norte: ¡Hola! Soy Norte 🧭 Vamos a armar tu punto de partida: cuánto entra, en qué se va y cuánto podés apartar para tus objetivos. Con eso armamos tu presupuesto. Para hacerlo bien, buscate un momento tranquilo, un café y tus números a mano. Tenés dos opciones: 🟢 Lo básico (unos 10 minutos): tus ingresos y tus gastos. 🔵 Todo hoy: lo básico y además tus tarjetas y préstamos. Para esto tené a mano el último resumen de cada tarjeta y los datos de tus préstamos.
+1) Lo básico ahora
+2) Todo hoy
+
+Usuario: Lo básico ahora
+
+Norte: Si querés, ponete esto de fondo 🎧 https://norte.example/r/playlist Arrancamos 👇
+
+Norte: Antes de arrancar, algo importante: hoy Norte no se conecta a tu banco ni a tus tarjetas. Trabaja con lo que vos le contás, y nadie puede mover tu plata desde acá. Cuanto más real sea lo que cargues, más útil va a ser lo que te devolvemos. No hay números buenos ni malos y nadie te juzga: la idea es que hagas foco y llegues a lo que te propusiste.
+1) Entendido, sigamos
+
+Usuario: café 3500
+
+Norte: Antes de arrancar, algo importante: hoy Norte no se conecta a tu banco ni a tus tarjetas. Trabaja con lo que vos le contás, y nadie puede mover tu plata desde acá. Cuanto más real sea lo que cargues, más útil va a ser lo que te devolvemos. No hay números buenos ni malos y nadie te juzga: la idea es que hagas foco y llegues a lo que te propusiste.
+1) Entendido, sigamos
+
+Usuario: /help
+
+Norte: Antes de arrancar, algo importante: hoy Norte no se conecta a tu banco ni a tus tarjetas. Trabaja con lo que vos le contás, y nadie puede mover tu plata desde acá. Cuanto más real sea lo que cargues, más útil va a ser lo que te devolvemos. No hay números buenos ni malos y nadie te juzga: la idea es que hagas foco y llegues a lo que te propusiste.
+1) Entendido, sigamos
+
+Usuario: [PDF inesperado]
+
+Norte: Antes de arrancar, algo importante: hoy Norte no se conecta a tu banco ni a tus tarjetas. Trabaja con lo que vos le contás, y nadie puede mover tu plata desde acá. Cuanto más real sea lo que cargues, más útil va a ser lo que te devolvemos. No hay números buenos ni malos y nadie te juzga: la idea es que hagas foco y llegues a lo que te propusiste.
+1) Entendido, sigamos
+
+Usuario: Entendido, sigamos
+
+Norte: Empecemos por lo que entra 💰 Contame tu ingreso principal: cuánto cobrás en mano por mes, qué día y si es fijo o cambia. Ejemplo: "1.200.000, el 5 de cada mes, fijo"
+
+Usuario: ¿Va a llover?
+
+Norte: Empecemos por lo que entra 💰 Contame tu ingreso principal: cuánto cobrás en mano por mes, qué día y si es fijo o cambia. Ejemplo: "1.200.000, el 5 de cada mes, fijo"

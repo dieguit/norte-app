@@ -55,12 +55,14 @@ var InitialHomeStateSchema = z2.object({
   }),
   previousMonthShortfalls: z2.array(PreviousMonthShortfallSchema)
 });
-var ProfileResponseSchema = z2.object({
-  profile: z2.enum(["missing", "present"]),
-  home: InitialHomeStateSchema.optional()
-}).refine(
-  (value) => value.profile === "present" === (value.home !== void 0)
-);
+var ProfileResponseSchema = z2.discriminatedUnion("profile", [
+  z2.object({ profile: z2.literal("missing") }),
+  z2.object({
+    profile: z2.literal("baseline_only"),
+    savingsCapacity: MoneySchema
+  }),
+  z2.object({ profile: z2.literal("present"), home: InitialHomeStateSchema })
+]);
 
 // src/income.schema.ts
 import { z as z4 } from "zod";
@@ -145,6 +147,21 @@ var RECURRING_EXPENSE_SOURCES = {
   insurance: "Seguros",
   family_support: "Ayuda a familiares",
   subscriptions: "Suscripciones",
+  building_fees: "Expensas",
+  taxes: "Impuestos",
+  caregiving: "Cuidado de personas",
+  groceries: "S\xFAper y almac\xE9n",
+  transport: "Transporte",
+  children: "Hijos",
+  pets: "Mascotas",
+  pharmacy: "Farmacia",
+  household: "Hogar y limpieza",
+  dining_delivery: "Salidas y delivery",
+  clothing_personal_care: "Ropa y cuidado personal",
+  sports_hobbies: "Deporte y hobbies",
+  trips: "Viajes y escapadas",
+  gifts: "Regalos",
+  online_shopping: "Compras online y caprichos",
   uncategorized: "Sin categor\xEDa"
 };
 var ONE_TIME_EXPENSE_SOURCES = {
@@ -689,106 +706,72 @@ function isIncomeIncludedInMonth(income, month) {
   return income.recurring ? effectiveMonth <= month : effectiveMonth === month;
 }
 
-// src/financial-onboarding.schema.ts
-import { z as z10 } from "zod";
-var percentageSchema = z10.string().refine((value) => {
-  const normalized = value.replace(",", ".");
-  return /^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(normalized) && Number(normalized) <= 100;
-}, "Ingres\xE1 un porcentaje entre 0% y 100%, con hasta dos decimales.");
-var onboardingGoalSchema = GoalCreationDraftWireSchema.extend({
-  name: z10.string().trim().min(1, "Ingres\xE1 un nombre.").max(120, "Us\xE1 hasta 120 caracteres."),
-  allocations: z10.array(
-    z10.object({ goalId: z10.string().min(1), percentage: percentageSchema }).strict()
-  )
-});
-var FinancialOnboardingSchema = z10.object({
-  goal: onboardingGoalSchema,
-  incomes: z10.array(IncomeDraftSchema).min(1, "Agreg\xE1 al menos un ingreso recurrente."),
-  expenses: z10.array(ExpenseDraftSchema).min(1, "Agreg\xE1 al menos un gasto recurrente.")
-}).strict().superRefine((input, context) => {
-  if (input.incomes.some((income) => !income.recurring)) {
-    context.addIssue({
-      code: "custom",
-      path: ["incomes"],
-      message: "Los ingresos deben ser recurrentes."
-    });
-  }
-  if (input.expenses.some((expense) => !expense.recurring)) {
-    context.addIssue({
-      code: "custom",
-      path: ["expenses"],
-      message: "Los gastos deben ser recurrentes."
-    });
-  }
-});
-var FinancialOnboardingResponseSchema = z10.object({ created: z10.boolean() }).strict();
-
 // src/home.schema.ts
-import { z as z11 } from "zod";
-var CurrencySchema2 = z11.enum(["ARS", "USD"]);
-var MonthSchema4 = z11.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
-var MonthOrDateSchema = z11.string().regex(/^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/);
-var HomeQuerySchema = z11.object({
+import { z as z10 } from "zod";
+var CurrencySchema2 = z10.enum(["ARS", "USD"]);
+var MonthSchema4 = z10.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+var MonthOrDateSchema = z10.string().regex(/^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/);
+var HomeQuerySchema = z10.object({
   currentMonth: MonthSchema4.optional()
 }).strict();
-var RoadmapIncomeSchema = z11.object({
-  id: z11.string(),
-  sourceKind: z11.string(),
-  sourceId: z11.string().nullable(),
-  sourceName: z11.string(),
-  concept: z11.string().nullable(),
-  amount: z11.string(),
+var RoadmapIncomeSchema = z10.object({
+  id: z10.string(),
+  sourceKind: z10.string(),
+  sourceId: z10.string().nullable(),
+  sourceName: z10.string(),
+  concept: z10.string().nullable(),
+  amount: z10.string(),
   currency: CurrencySchema2,
-  recurring: z11.boolean(),
+  recurring: z10.boolean(),
   effectiveMonth: MonthOrDateSchema,
-  arsEquivalent: z11.string().nullable().optional()
+  arsEquivalent: z10.string().nullable().optional()
 }).strict();
 var RoadmapExpenseSchema = RoadmapIncomeSchema.extend({
   endMonth: MonthOrDateSchema.nullable()
 }).strict();
-var RoadmapFinancesSchema = z11.object({
-  incomes: z11.object({
-    sources: z11.array(z11.object({
-      id: z11.string(),
-      name: z11.string(),
-      normalizedName: z11.string()
+var RoadmapFinancesSchema = z10.object({
+  incomes: z10.object({
+    sources: z10.array(z10.object({
+      id: z10.string(),
+      name: z10.string(),
+      normalizedName: z10.string()
     }).strict()).optional(),
-    incomes: z11.array(RoadmapIncomeSchema)
+    incomes: z10.array(RoadmapIncomeSchema)
   }).strict(),
-  expenses: z11.object({
-    sources: z11.array(z11.object({
-      id: z11.string(),
-      name: z11.string(),
-      normalizedName: z11.string()
+  expenses: z10.object({
+    sources: z10.array(z10.object({
+      id: z10.string(),
+      name: z10.string(),
+      normalizedName: z10.string()
     }).strict()).optional(),
-    expenses: z11.array(RoadmapExpenseSchema)
+    expenses: z10.array(RoadmapExpenseSchema)
   }).strict()
 }).strict();
-var RoadmapMonthSchema = z11.object({
+var RoadmapMonthSchema = z10.object({
   month: MonthSchema4,
-  objectives: z11.array(GoalWorkspaceItemSchema),
-  oneTimeExpenses: z11.array(RoadmapExpenseSchema),
-  recurringExpenses: z11.array(RoadmapExpenseSchema),
-  endingExpenses: z11.array(RoadmapExpenseSchema),
-  oneTimeIncomes: z11.array(RoadmapIncomeSchema),
-  recurringIncomes: z11.array(RoadmapIncomeSchema),
-  contributions: z11.array(ContributionSummarySchema)
+  objectives: z10.array(GoalWorkspaceItemSchema),
+  oneTimeExpenses: z10.array(RoadmapExpenseSchema),
+  recurringExpenses: z10.array(RoadmapExpenseSchema),
+  endingExpenses: z10.array(RoadmapExpenseSchema),
+  oneTimeIncomes: z10.array(RoadmapIncomeSchema),
+  recurringIncomes: z10.array(RoadmapIncomeSchema),
+  contributions: z10.array(ContributionSummarySchema)
 }).strict();
-var RoadmapDataSchema = z11.object({
-  undatedObjectives: z11.array(GoalWorkspaceItemSchema),
-  futureMonths: z11.array(RoadmapMonthSchema),
+var RoadmapDataSchema = z10.object({
+  undatedObjectives: z10.array(GoalWorkspaceItemSchema),
+  futureMonths: z10.array(RoadmapMonthSchema),
   currentMonth: RoadmapMonthSchema,
-  historyMonths: z11.array(RoadmapMonthSchema)
+  historyMonths: z10.array(RoadmapMonthSchema)
 }).strict();
-var HomeRoadmapMissingSchema = z11.object({
-  profile: z11.literal("missing")
+var HomeRoadmapMissingSchema = z10.object({
+  profile: z10.literal("missing")
 }).strict();
-var HomeRoadmapPresentSchema = z11.object({
-  profile: z11.literal("present").optional(),
+var HomeRoadmapPresentSchema = z10.object({
+  profile: z10.literal("present").optional(),
   roadmap: RoadmapDataSchema,
-  completionGoals: z11.array(GoalWorkspaceItemSchema)
+  completionGoals: z10.array(GoalWorkspaceItemSchema)
 }).strict();
-var HomeRoadmapResponseSchema = z11.discriminatedUnion("profile", [
+var HomeRoadmapResponseSchema = z10.discriminatedUnion("profile", [
   HomeRoadmapMissingSchema,
   HomeRoadmapPresentSchema
 ]);
@@ -796,12 +779,12 @@ var HomeRoadmapResponseSchema = z11.discriminatedUnion("profile", [
 // src/goal-creation.schema.ts
 import { parseMoneyInput } from "@repo/finance-utils";
 import BigNumber2 from "bignumber.js";
-import { z as z12 } from "zod";
-var goalTypeSchema = z12.enum(["emergency_fund", "purchase", "retirement", "other"]);
-var goalPrioritySchema = z12.enum(["high", "medium", "low"]);
-var goalStrategySchema = z12.enum(["save", "invest"]);
-var investmentAvailabilitySchema = z12.enum(["available_now", "available_from", "long_term"]);
-var percentageSchema2 = z12.string().refine((value) => {
+import { z as z11 } from "zod";
+var goalTypeSchema = z11.enum(["emergency_fund", "purchase", "retirement", "other"]);
+var goalPrioritySchema = z11.enum(["high", "medium", "low"]);
+var goalStrategySchema = z11.enum(["save", "invest"]);
+var investmentAvailabilitySchema = z11.enum(["available_now", "available_from", "long_term"]);
+var percentageSchema = z11.string().refine((value) => {
   try {
     const amount = new BigNumber2(value.replace(",", "."));
     const decimals = amount.decimalPlaces();
@@ -810,22 +793,22 @@ var percentageSchema2 = z12.string().refine((value) => {
     return false;
   }
 }, "Ingres\xE1 un porcentaje entre 0% y 100%, con hasta dos decimales.");
-var allocationEntrySchema = z12.object({
-  goalId: z12.string().min(1),
-  percentage: percentageSchema2
+var allocationEntrySchema = z11.object({
+  goalId: z11.string().min(1),
+  percentage: percentageSchema
 });
-var goalCreationDraftSchema = z12.object({
+var goalCreationDraftSchema = z11.object({
   type: goalTypeSchema,
-  name: z12.string().trim().min(1, "Ingres\xE1 un nombre.").max(120, "Us\xE1 hasta 120 caracteres."),
-  targetAmount: z12.string(),
-  currency: z12.enum(["ARS", "USD"]),
-  desiredMonth: z12.string(),
+  name: z11.string().trim().min(1, "Ingres\xE1 un nombre.").max(120, "Us\xE1 hasta 120 caracteres."),
+  targetAmount: z11.string(),
+  currency: z11.enum(["ARS", "USD"]),
+  desiredMonth: z11.string(),
   priority: goalPrioritySchema,
   strategy: goalStrategySchema,
-  annualReturnRate: z12.string(),
+  annualReturnRate: z11.string(),
   availability: investmentAvailabilitySchema,
-  availableFromMonth: z12.string(),
-  allocations: z12.array(allocationEntrySchema)
+  availableFromMonth: z11.string(),
+  allocations: z11.array(allocationEntrySchema)
 });
 function isValidAnnualReturnRate(value) {
   try {
@@ -859,8 +842,8 @@ var goalPlanSchema = goalCreationDraftSchema.superRefine((draft, context) => {
     context.addIssue({ code: "custom", path: ["availableFromMonth"], message: "Eleg\xED desde qu\xE9 mes estar\xE1 disponible." });
   }
 });
-var goalImpactSchema = z12.object({
-  allocations: z12.array(allocationEntrySchema).min(1)
+var goalImpactSchema = z11.object({
+  allocations: z11.array(allocationEntrySchema).min(1)
 }).superRefine((data, context) => {
   let total = new BigNumber2(0);
   for (const entry of data.allocations) {
@@ -884,21 +867,21 @@ function refineDraftAllocations(input, context) {
     }
   }
 }
-var confirmGoalCreationSchema = z12.object({
+var confirmGoalCreationSchema = z11.object({
   draft: goalCreationDraftSchema,
-  previewToken: z12.string().regex(/^[a-f0-9]{64}$/)
+  previewToken: z11.string().regex(/^[a-f0-9]{64}$/)
 }).superRefine(refineDraftAllocations);
-var goalEditRequestSchema = z12.object({
-  goalId: z12.string().uuid()
+var goalEditRequestSchema = z11.object({
+  goalId: z11.string().uuid()
 });
-var previewGoalEditSchema = z12.object({
-  goalId: z12.string().uuid(),
+var previewGoalEditSchema = z11.object({
+  goalId: z11.string().uuid(),
   draft: goalCreationDraftSchema
 });
-var confirmGoalEditSchema = z12.object({
-  goalId: z12.string().uuid(),
+var confirmGoalEditSchema = z11.object({
+  goalId: z11.string().uuid(),
   draft: goalCreationDraftSchema,
-  previewToken: z12.string().regex(/^[a-f0-9]{64}$/)
+  previewToken: z11.string().regex(/^[a-f0-9]{64}$/)
 }).superRefine(refineDraftAllocations);
 function parseGoalCreationSubmission(input, currentMonth) {
   const draft = goalCreationDraftSchema.parse(input);
@@ -911,24 +894,24 @@ function parseGoalCreationSubmission(input, currentMonth) {
 }
 
 // src/notification.schema.ts
-import { z as z13 } from "zod";
+import { z as z12 } from "zod";
 var NOTIFICATION_TYPES = ["day_close_checkin"];
-var NotificationTypeSchema = z13.enum(NOTIFICATION_TYPES);
-var NotificationTimeSchema = z13.string().regex(
+var NotificationTypeSchema = z12.enum(NOTIFICATION_TYPES);
+var NotificationTimeSchema = z12.string().regex(
   /^([01]\d|2[0-3]):(00|30)$/,
   "Eleg\xED un horario en punto o y media (ej. 21:00 o 21:30)."
 );
-var NotificationSettingSchema = z13.object({
+var NotificationSettingSchema = z12.object({
   type: NotificationTypeSchema,
-  enabled: z13.boolean(),
-  frequency: z13.literal("daily"),
+  enabled: z12.boolean(),
+  frequency: z12.literal("daily"),
   time: NotificationTimeSchema
 });
-var NotificationSettingsResponseSchema = z13.object({
-  settings: z13.array(NotificationSettingSchema)
+var NotificationSettingsResponseSchema = z12.object({
+  settings: z12.array(NotificationSettingSchema)
 });
-var UpdateNotificationSettingSchema = z13.object({
-  enabled: z13.boolean().optional(),
+var UpdateNotificationSettingSchema = z12.object({
+  enabled: z12.boolean().optional(),
   time: NotificationTimeSchema.optional()
 }).refine((v) => v.enabled !== void 0 || v.time !== void 0, {
   message: "Indic\xE1 si activar/desactivar o el horario."
@@ -957,8 +940,6 @@ export {
   FIXED_EXPENSE_SOURCES,
   FIXED_INCOME_SOURCES,
   FinancesWorkspaceSchema,
-  FinancialOnboardingResponseSchema,
-  FinancialOnboardingSchema,
   GoalCompletionCompletedSchema,
   GoalCompletionConfirmationSchema,
   GoalCompletionContextPresentSchema,

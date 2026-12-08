@@ -39,15 +39,9 @@ export function getMonthlyFinancialSummary(
       rows.reduce((sum, row) => {
         const effective = row.effectiveMonth.slice(0, 7);
         const end = row.endMonth?.slice(0, 7);
-        const included = expense
-          ? row.recurring
-            ? effective <= month && (!end || month < end)
-            : effective === month
-          : row.recurring
-            ? effective <= month
-            : includeOneOffIncome
-              ? effective === month
-              : false;
+        const included = row.recurring
+          ? effective <= month && (!end || month < end)
+          : (expense || includeOneOffIncome) && effective === month;
         return included
           ? sum.plus(
               row.currency === 'USD'

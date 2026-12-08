@@ -34,6 +34,8 @@ const models = {
   'omniroute-gpt-6-luna': { provider: 'omniroute', id: 'openai/gpt-6-luna' },
   'openai-gpt-6.1-terra': { provider: 'openai', id: 'gpt-6.1-terra' },
   'openai-gpt-6-luna': { provider: 'openai', id: 'gpt-6-luna' },
+  'openai-gpt-6.2-sol': { provider: 'openai', id: 'gpt-6.2-sol' },
+  'openai-gpt-6.2-astra': { provider: 'openai', id: 'gpt-6.2-astra' },
   'groq-gpt-oss-safeguard-20b': {
     provider: 'groq',
     id: 'openai/gpt-oss-safeguard-20b',
@@ -52,16 +54,16 @@ export type DomainModels = Partial<
 >;
 
 export const roles = {
-  main: { model: 'agy-flash-low', effort: 'low' },
+  main: { model: 'openai-gpt-6.1-terra', effort: 'low' },
   // Guard checks are classifications; thinking adds blocking latency per message.
-  guard: { model: 'agy-flash-lite', effort: 'none' },
-  transcriber: { model: 'agy-flash-lite', effort: 'none' },
+  guard: { model: 'openai-gpt-6-luna', effort: 'none' },
+  extractor: { model: 'openai-gpt-6-luna', effort: 'low' },
   domains: {},
-  judge: { model: 'agy-flash' },
+  judge: { model: 'openai-gpt-6.1-terra' },
 } as const satisfies {
   main: ConfigRef;
   guard: ConfigRef;
-  transcriber: ConfigRef;
+  extractor: ConfigRef;
   domains?: Partial<Record<keyof DomainModels, ConfigRef>>;
   judge: ConfigRef;
 };
@@ -74,7 +76,10 @@ export type LlmEnv = {
   LLM_MODEL?: string;
   LLM_GUARD_MODEL?: string;
 };
-export type ProviderOptions = Record<string, { reasoningEffort: string }>;
+export type ProviderOptions = Record<
+  string,
+  { reasoningEffort?: ReasoningEffort; promptCacheKey?: string }
+>;
 export type ResolvedModel = {
   model: NonNullable<ProcessInputStepResult['model']>;
   providerOptions?: ProviderOptions;
@@ -91,7 +96,11 @@ export function modelAlias(value: string): ModelAlias {
   );
 }
 
-export function resolveModel(ref: ModelRef, env: LlmEnv): ResolvedModel {
+export function resolveModel(
+  ref: ModelRef,
+  env: LlmEnv,
+  { cacheKey }: { cacheKey?: string } = {},
+): ResolvedModel {
   const { provider, id } = models[modelAlias(ref.model)];
   const key = providers[provider].apiKey;
   const apiKey = env[key];
@@ -99,14 +108,22 @@ export function resolveModel(ref: ModelRef, env: LlmEnv): ResolvedModel {
     throw new Error(`${key} is required for LLM model "${ref.model}"`);
   if (provider === 'omniroute' && !env.LLM_BASE_URL)
     throw new Error('LLM_BASE_URL is required for omniroute');
+  const promptCacheKey = provider === 'openai' ? cacheKey : undefined;
   return {
     // OmniRoute IDs contain slashes and must reach the upstream unchanged.
     model:
       provider === 'omniroute'
         ? { providerId: provider, modelId: id, url: env.LLM_BASE_URL!, apiKey }
         : { id: `${provider}/${id}` as const, apiKey },
-    ...(ref.effort
-      ? { providerOptions: { [provider]: { reasoningEffort: ref.effort } } }
+    ...(ref.effort || promptCacheKey
+      ? {
+          providerOptions: {
+            [provider]: {
+              ...(ref.effort ? { reasoningEffort: ref.effort } : {}),
+              ...(promptCacheKey ? { promptCacheKey } : {}),
+            },
+          },
+        }
       : {}),
   };
 }

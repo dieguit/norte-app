@@ -6,6 +6,11 @@ import * as registry from './schema';
 const expectedTables = [
   'allocation_plan_entries',
   'allocation_plan_snapshots',
+  'budget_categories',
+  'card_commitments',
+  'card_declared_matches',
+  'credit_cards',
+  'declared_intents',
   'expense_sources',
   'expenses',
   'financial_goals',
@@ -17,9 +22,12 @@ const expectedTables = [
   'incomes',
   'investment_contribution_allocations',
   'investment_contributions',
+  'loans',
   'notification_settings',
   'notifications',
   'onboarding_drafts',
+  'onboarding_baselines',
+  'onboarding_sessions',
   'saving_contribution_allocations',
   'saving_contributions',
   'savings_place_transfers',
@@ -37,8 +45,8 @@ describe('canonical schema registry', () => {
     expect(tables.map((table) => getTableConfig(table).name).sort()).toEqual(
       expectedTables,
     );
-    expect(new Set(tables).size).toBe(23);
-    expect(Object.values(registry.schema)).toHaveLength(23);
+    expect(new Set(tables).size).toBe(expectedTables.length);
+    expect(Object.values(registry.schema)).toHaveLength(expectedTables.length);
   });
 
   it('retains application-side timestamp updates', () => {
@@ -130,6 +138,8 @@ describe('canonical schema registry', () => {
       'expense_sources|expense_sources_user_id_financial_profiles_user_id_fk|user_id|financial_profiles|user_id|cascade|no action',
       'expenses|expenses_user_id_financial_profiles_user_id_fk|user_id|financial_profiles|user_id|cascade|no action',
       'expenses|expenses_source_id_expense_sources_id_fk|source_id|expense_sources|id|restrict|no action',
+      'expenses|expenses_category_id_budget_categories_id_fk|category_id|budget_categories|id|set null|no action',
+      'expenses|expenses_card_id_credit_cards_id_fk|card_id|credit_cards|id|set null|no action',
       'goal_completion_withdrawals|goal_completion_withdrawals_goal_id_fk|goal_id|financial_goals|id|restrict|no action',
       'goal_completion_withdrawals|goal_completion_withdrawals_place_id_fk|place_id|savings_places|id|restrict|no action',
       'goal_investment_positions|goal_investment_positions_goal_id_financial_goals_id_fk|goal_id|financial_goals|id|cascade|no action',

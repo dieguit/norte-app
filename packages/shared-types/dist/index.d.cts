@@ -135,12 +135,20 @@ declare const InitialHomeStateSchema: z.ZodObject<{
         }, z.core.$strip>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
-declare const ProfileResponseSchema: z.ZodObject<{
-    profile: z.ZodEnum<{
-        missing: "missing";
-        present: "present";
-    }>;
-    home: z.ZodOptional<z.ZodObject<{
+declare const ProfileResponseSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
+    profile: z.ZodLiteral<"missing">;
+}, z.core.$strip>, z.ZodObject<{
+    profile: z.ZodLiteral<"baseline_only">;
+    savingsCapacity: z.ZodObject<{
+        amount: z.ZodString;
+        currency: z.ZodEnum<{
+            ARS: "ARS";
+            USD: "USD";
+        }>;
+    }, z.core.$strip>;
+}, z.core.$strip>, z.ZodObject<{
+    profile: z.ZodLiteral<"present">;
+    home: z.ZodObject<{
         income: z.ZodObject<{
             amount: z.ZodString;
             currency: z.ZodEnum<{
@@ -221,15 +229,10 @@ declare const ProfileResponseSchema: z.ZodObject<{
                 }>;
             }, z.core.$strip>;
         }, z.core.$strip>>;
-    }, z.core.$strip>>;
-}, z.core.$strip>;
+    }, z.core.$strip>;
+}, z.core.$strip>], "profile">;
 type InitialHomeState = z.infer<typeof InitialHomeStateSchema>;
-type ProfileResponse = {
-    profile: "missing";
-} | {
-    profile: "present";
-    home: InitialHomeState;
-};
+type ProfileResponse = z.infer<typeof ProfileResponseSchema>;
 
 declare const FIXED_INCOME_SOURCES: {
     readonly salary: "Sueldo";
@@ -306,6 +309,21 @@ declare const RECURRING_EXPENSE_SOURCES: {
     readonly insurance: "Seguros";
     readonly family_support: "Ayuda a familiares";
     readonly subscriptions: "Suscripciones";
+    readonly building_fees: "Expensas";
+    readonly taxes: "Impuestos";
+    readonly caregiving: "Cuidado de personas";
+    readonly groceries: "Súper y almacén";
+    readonly transport: "Transporte";
+    readonly children: "Hijos";
+    readonly pets: "Mascotas";
+    readonly pharmacy: "Farmacia";
+    readonly household: "Hogar y limpieza";
+    readonly dining_delivery: "Salidas y delivery";
+    readonly clothing_personal_care: "Ropa y cuidado personal";
+    readonly sports_hobbies: "Deporte y hobbies";
+    readonly trips: "Viajes y escapadas";
+    readonly gifts: "Regalos";
+    readonly online_shopping: "Compras online y caprichos";
     readonly uncategorized: "Sin categoría";
 };
 declare const ONE_TIME_EXPENSE_SOURCES: {
@@ -337,6 +355,21 @@ declare const FIXED_EXPENSE_SOURCES: {
     readonly insurance: "Seguros";
     readonly family_support: "Ayuda a familiares";
     readonly subscriptions: "Suscripciones";
+    readonly building_fees: "Expensas";
+    readonly taxes: "Impuestos";
+    readonly caregiving: "Cuidado de personas";
+    readonly groceries: "Súper y almacén";
+    readonly transport: "Transporte";
+    readonly children: "Hijos";
+    readonly pets: "Mascotas";
+    readonly pharmacy: "Farmacia";
+    readonly household: "Hogar y limpieza";
+    readonly dining_delivery: "Salidas y delivery";
+    readonly clothing_personal_care: "Ropa y cuidado personal";
+    readonly sports_hobbies: "Deporte y hobbies";
+    readonly trips: "Viajes y escapadas";
+    readonly gifts: "Regalos";
+    readonly online_shopping: "Compras online y caprichos";
 };
 declare const ExpenseDraftSchema: z.ZodObject<{
     concept: z.ZodPipe<z.ZodOptional<z.ZodNullable<z.ZodString>>, z.ZodTransform<string | null, string | null | undefined>>;
@@ -359,6 +392,21 @@ declare const ExpenseDraftSchema: z.ZodObject<{
             utilities: "utilities";
             insurance: "insurance";
             subscriptions: "subscriptions";
+            building_fees: "building_fees";
+            taxes: "taxes";
+            caregiving: "caregiving";
+            groceries: "groceries";
+            transport: "transport";
+            children: "children";
+            pets: "pets";
+            pharmacy: "pharmacy";
+            household: "household";
+            dining_delivery: "dining_delivery";
+            clothing_personal_care: "clothing_personal_care";
+            sports_hobbies: "sports_hobbies";
+            trips: "trips";
+            gifts: "gifts";
+            online_shopping: "online_shopping";
         }>;
     }, z.core.$strip>, z.ZodObject<{
         kind: z.ZodLiteral<"custom">;
@@ -1141,117 +1189,6 @@ declare function isIncomeIncludedInMonth(income: {
     recurring: boolean;
     effectiveMonth: string;
 }, month: string): boolean;
-
-declare const FinancialOnboardingSchema: z.ZodObject<{
-    goal: z.ZodObject<{
-        type: z.ZodEnum<{
-            emergency_fund: "emergency_fund";
-            purchase: "purchase";
-            retirement: "retirement";
-            other: "other";
-        }>;
-        targetAmount: z.ZodString;
-        currency: z.ZodEnum<{
-            ARS: "ARS";
-            USD: "USD";
-        }>;
-        desiredMonth: z.ZodString;
-        priority: z.ZodEnum<{
-            high: "high";
-            medium: "medium";
-            low: "low";
-        }>;
-        strategy: z.ZodEnum<{
-            save: "save";
-            invest: "invest";
-        }>;
-        annualReturnRate: z.ZodString;
-        availability: z.ZodEnum<{
-            available_now: "available_now";
-            available_from: "available_from";
-            long_term: "long_term";
-        }>;
-        availableFromMonth: z.ZodString;
-        name: z.ZodString;
-        allocations: z.ZodArray<z.ZodObject<{
-            goalId: z.ZodString;
-            percentage: z.ZodString;
-        }, z.core.$strict>>;
-    }, z.core.$strict>;
-    incomes: z.ZodArray<z.ZodObject<{
-        concept: z.ZodPipe<z.ZodOptional<z.ZodNullable<z.ZodString>>, z.ZodTransform<string | null, string | null | undefined>>;
-        source: z.ZodUnion<readonly [z.ZodObject<{
-            kind: z.ZodEnum<{
-                salary: "salary";
-                independent: "independent";
-                pension: "pension";
-                rent: "rent";
-                investments: "investments";
-                family_support: "family_support";
-                uncategorized: "uncategorized";
-                asset_sale: "asset_sale";
-                bonus: "bonus";
-                occasional_work: "occasional_work";
-                gift_inheritance: "gift_inheritance";
-                refund: "refund";
-                extraordinary_income: "extraordinary_income";
-            }>;
-        }, z.core.$strip>, z.ZodObject<{
-            kind: z.ZodLiteral<"custom">;
-            sourceId: z.ZodString;
-        }, z.core.$strip>, z.ZodObject<{
-            kind: z.ZodLiteral<"custom">;
-            name: z.ZodString;
-        }, z.core.$strip>]>;
-        amount: z.ZodString;
-        currency: z.ZodEnum<{
-            ARS: "ARS";
-            USD: "USD";
-        }>;
-        recurring: z.ZodBoolean;
-        effectiveMonth: z.ZodString;
-    }, z.core.$strip>>;
-    expenses: z.ZodArray<z.ZodObject<{
-        concept: z.ZodPipe<z.ZodOptional<z.ZodNullable<z.ZodString>>, z.ZodTransform<string | null, string | null | undefined>>;
-        source: z.ZodUnion<readonly [z.ZodObject<{
-            kind: z.ZodEnum<{
-                family_support: "family_support";
-                uncategorized: "uncategorized";
-                clothing: "clothing";
-                gift: "gift";
-                family_help: "family_help";
-                occasional_health: "occasional_health";
-                maintenance: "maintenance";
-                travel_leisure: "travel_leisure";
-                technology: "technology";
-                taxes_fees: "taxes_fees";
-                housing: "housing";
-                school: "school";
-                health: "health";
-                loans: "loans";
-                utilities: "utilities";
-                insurance: "insurance";
-                subscriptions: "subscriptions";
-            }>;
-        }, z.core.$strip>, z.ZodObject<{
-            kind: z.ZodLiteral<"custom">;
-            sourceId: z.ZodString;
-        }, z.core.$strip>, z.ZodObject<{
-            kind: z.ZodLiteral<"custom">;
-            name: z.ZodString;
-        }, z.core.$strip>]>;
-        amount: z.ZodString;
-        currency: z.ZodEnum<{
-            ARS: "ARS";
-            USD: "USD";
-        }>;
-        recurring: z.ZodBoolean;
-    }, z.core.$strip>>;
-}, z.core.$strict>;
-declare const FinancialOnboardingResponseSchema: z.ZodObject<{
-    created: z.ZodBoolean;
-}, z.core.$strict>;
-type FinancialOnboardingInput = z.infer<typeof FinancialOnboardingSchema>;
 
 declare const ContributionSummarySchema: z.ZodObject<{
     id: z.ZodString;
@@ -10662,4 +10599,4 @@ declare const UpdateNotificationSettingSchema: z.ZodObject<{
 }, z.core.$strip>;
 type UpdateNotificationSetting = z.infer<typeof UpdateNotificationSettingSchema>;
 
-export { type AllocationChangeConfirmation, AllocationChangeConfirmationSchema, type AllocationChangeContext, AllocationChangeContextSchema, type AllocationChangeContextState, AllocationChangeContextStateSchema, type AllocationChangeDraftWire, AllocationChangeDraftWireSchema, type AllocationChangePreview, type AllocationChangePreviewResult, AllocationChangePreviewSchema, AllocationChangeStaleSchema, AllocationChangeUpdatedSchema, ConfirmAllocationChangeWireSchema, ConfirmGoalCompletionWireSchema, type ConfirmGoalCreationInput, ConfirmGoalCreationWireSchema, type ConfirmGoalEditInput, ConfirmGoalLifecycleWireSchema, type ConfirmSavingContributionWire, ConfirmSavingContributionWireSchema, type ContributionAllocationSummary, ContributionDraftWireBaseSchema, ContributionIdPathWireSchema, type ContributionKind, type ContributionSummary, ContributionSummarySchema, type CreatePlaceholderItem, CreatePlaceholderItemSchema, CreateSavingsPlaceSchema, type DeletePlaceholderItemResponse, DeletePlaceholderItemResponseSchema, type EligibleGoal, type ExpenseDraft, ExpenseDraftSchema, ExpenseMutationResponseSchema, FIXED_EXPENSE_SOURCES, FIXED_INCOME_SOURCES, type FinancesWorkspace, FinancesWorkspaceSchema, type FinancialOnboardingInput, FinancialOnboardingResponseSchema, FinancialOnboardingSchema, GoalCompletionCompletedSchema, type GoalCompletionConfirmation, GoalCompletionConfirmationSchema, type GoalCompletionContext, GoalCompletionContextPresentSchema, GoalCompletionContextSchema, type GoalCompletionContextState, GoalCompletionContextStateSchema, GoalCompletionInvalidSchema, type GoalCompletionPreview, type GoalCompletionPreviewResult, GoalCompletionPreviewSchema, GoalCompletionPreviewWireSchema, GoalCompletionStaleSchema, type GoalCompletionWithdrawalSummary, type GoalCreationConfirmation, GoalCreationConfirmationSchema, type GoalCreationContext, GoalCreationContextMissingSchema, GoalCreationContextPresentSchema, type GoalCreationContextState, GoalCreationContextStateSchema, GoalCreationContextWireSchema, GoalCreationCreatedSchema, type GoalCreationDraft, type GoalCreationDraftWire, GoalCreationDraftWireSchema, type GoalCreationPreview, type GoalCreationPreviewResult, GoalCreationPreviewSchema, GoalCreationStaleSchema, GoalEditConfirmWireSchema, GoalEditConfirmationSchema, type GoalEditRequestInput, GoalEditStaleSchema, GoalEditUpdatedSchema, type GoalFundingRow, GoalIdPathWireSchema, GoalLifecycleActionSchema, type GoalLifecycleConfirmation, GoalLifecycleConfirmationSchema, type GoalLifecycleContext, GoalLifecycleContextSchema, type GoalLifecyclePreview, type GoalLifecyclePreviewResult, GoalLifecyclePreviewSchema, GoalLifecyclePreviewWireSchema, GoalLifecycleStaleSchema, GoalLifecycleUpdatedSchema, GoalPlanContextPresentSchema, GoalPlanContextStateSchema, GoalPlanEditContextWireSchema, GoalPlanQueryWireSchema, type GoalPriority, type GoalProjection, type GoalStatus, type GoalStrategy, type GoalWorkspaceItem, GoalWorkspaceItemSchema, type GoalsAppState, type GoalsFinancialSummary, type GoalsWorkspace, type GoalsWorkspaceData, GoalsWorkspaceMissingSchema, GoalsWorkspacePresentSchema, GoalsWorkspaceSchema, type HomeQuery, HomeQuerySchema, type HomeRoadmapMissing, HomeRoadmapMissingSchema, type HomeRoadmapPresent, HomeRoadmapPresentSchema, type HomeRoadmapResponse, HomeRoadmapResponseSchema, type IncomeDraft, IncomeDraftSchema, IncomeMutationResponseSchema, type InitialHomeState, InitialHomeStateSchema, type InvestmentAvailability, type InvestmentContributionCurrencyState, type InvestmentContributionDataState, NOTIFICATION_TYPES, type NotificationSetting, NotificationSettingSchema, NotificationSettingsResponseSchema, NotificationTimeSchema, type NotificationType, NotificationTypeSchema, ONE_TIME_EXPENSE_SOURCES, type PlaceholderItem, type PlaceholderItemList, PlaceholderItemListSchema, PlaceholderItemSchema, type PlaceholderStatus, PlaceholderStatusSchema, type PreviewGoalEditInput, type PreviousMonthShortfall, type ProfileResponse, ProfileResponseSchema, RECURRING_EXPENSE_SOURCES, RenameSavingsPlaceSchema, type RoadmapData, RoadmapDataSchema, type RoadmapExpense, RoadmapExpenseSchema, type RoadmapFinances, RoadmapFinancesSchema, type RoadmapIncome, RoadmapIncomeSchema, type RoadmapMonth, RoadmapMonthSchema, type SavingAllocationPreview, type SavingContributionConfirmation, SavingContributionConfirmationSchema, type SavingContributionContext, SavingContributionContextMissingSchema, SavingContributionContextPresentSchema, SavingContributionContextSchema, type SavingContributionContextState, SavingContributionContextStateSchema, SavingContributionCreatedSchema, SavingContributionDeletedSchema, type SavingContributionDraftWire, SavingContributionDraftWireSchema, type SavingContributionEditPreview, SavingContributionEditPreviewSchema, type SavingContributionPreview, type SavingContributionPreviewResult, SavingContributionPreviewSchema, SavingContributionStaleSchema, type SavingContributionSummary, SavingContributionUpdatedSchema, type SavingDraft, type SavingDraftInput, type SavingPreviewResult, SavingsPlaceIdParamsSchema, SavingsPlaceMutationResponseSchema, SavingsTransferResponseSchema, SavingsTransferSchema, type UpdateNotificationSetting, UpdateNotificationSettingSchema, type UpdatePlaceholderItem, UpdatePlaceholderItemSchema, type UpdateSavingContributionWire, UpdateSavingContributionWireSchema, type UsdPurchaseDerivation, type UsdPurchaseInput, allocationEntrySchema, confirmGoalCreationSchema, confirmGoalEditSchema, createObjectiveSchema, deriveUsdPurchase, goalCreationDraftSchema, goalEditRequestSchema, goalImpactSchema, goalPlanSchema, goalPrioritySchema, goalStrategySchema, goalTypeSchema, investmentAvailabilitySchema, isExpenseIncludedInMonth, isIncomeIncludedInMonth, parseGoalCreationSubmission, previewGoalEditSchema };
+export { type AllocationChangeConfirmation, AllocationChangeConfirmationSchema, type AllocationChangeContext, AllocationChangeContextSchema, type AllocationChangeContextState, AllocationChangeContextStateSchema, type AllocationChangeDraftWire, AllocationChangeDraftWireSchema, type AllocationChangePreview, type AllocationChangePreviewResult, AllocationChangePreviewSchema, AllocationChangeStaleSchema, AllocationChangeUpdatedSchema, ConfirmAllocationChangeWireSchema, ConfirmGoalCompletionWireSchema, type ConfirmGoalCreationInput, ConfirmGoalCreationWireSchema, type ConfirmGoalEditInput, ConfirmGoalLifecycleWireSchema, type ConfirmSavingContributionWire, ConfirmSavingContributionWireSchema, type ContributionAllocationSummary, ContributionDraftWireBaseSchema, ContributionIdPathWireSchema, type ContributionKind, type ContributionSummary, ContributionSummarySchema, type CreatePlaceholderItem, CreatePlaceholderItemSchema, CreateSavingsPlaceSchema, type DeletePlaceholderItemResponse, DeletePlaceholderItemResponseSchema, type EligibleGoal, type ExpenseDraft, ExpenseDraftSchema, ExpenseMutationResponseSchema, FIXED_EXPENSE_SOURCES, FIXED_INCOME_SOURCES, type FinancesWorkspace, FinancesWorkspaceSchema, GoalCompletionCompletedSchema, type GoalCompletionConfirmation, GoalCompletionConfirmationSchema, type GoalCompletionContext, GoalCompletionContextPresentSchema, GoalCompletionContextSchema, type GoalCompletionContextState, GoalCompletionContextStateSchema, GoalCompletionInvalidSchema, type GoalCompletionPreview, type GoalCompletionPreviewResult, GoalCompletionPreviewSchema, GoalCompletionPreviewWireSchema, GoalCompletionStaleSchema, type GoalCompletionWithdrawalSummary, type GoalCreationConfirmation, GoalCreationConfirmationSchema, type GoalCreationContext, GoalCreationContextMissingSchema, GoalCreationContextPresentSchema, type GoalCreationContextState, GoalCreationContextStateSchema, GoalCreationContextWireSchema, GoalCreationCreatedSchema, type GoalCreationDraft, type GoalCreationDraftWire, GoalCreationDraftWireSchema, type GoalCreationPreview, type GoalCreationPreviewResult, GoalCreationPreviewSchema, GoalCreationStaleSchema, GoalEditConfirmWireSchema, GoalEditConfirmationSchema, type GoalEditRequestInput, GoalEditStaleSchema, GoalEditUpdatedSchema, type GoalFundingRow, GoalIdPathWireSchema, GoalLifecycleActionSchema, type GoalLifecycleConfirmation, GoalLifecycleConfirmationSchema, type GoalLifecycleContext, GoalLifecycleContextSchema, type GoalLifecyclePreview, type GoalLifecyclePreviewResult, GoalLifecyclePreviewSchema, GoalLifecyclePreviewWireSchema, GoalLifecycleStaleSchema, GoalLifecycleUpdatedSchema, GoalPlanContextPresentSchema, GoalPlanContextStateSchema, GoalPlanEditContextWireSchema, GoalPlanQueryWireSchema, type GoalPriority, type GoalProjection, type GoalStatus, type GoalStrategy, type GoalWorkspaceItem, GoalWorkspaceItemSchema, type GoalsAppState, type GoalsFinancialSummary, type GoalsWorkspace, type GoalsWorkspaceData, GoalsWorkspaceMissingSchema, GoalsWorkspacePresentSchema, GoalsWorkspaceSchema, type HomeQuery, HomeQuerySchema, type HomeRoadmapMissing, HomeRoadmapMissingSchema, type HomeRoadmapPresent, HomeRoadmapPresentSchema, type HomeRoadmapResponse, HomeRoadmapResponseSchema, type IncomeDraft, IncomeDraftSchema, IncomeMutationResponseSchema, type InitialHomeState, InitialHomeStateSchema, type InvestmentAvailability, type InvestmentContributionCurrencyState, type InvestmentContributionDataState, NOTIFICATION_TYPES, type NotificationSetting, NotificationSettingSchema, NotificationSettingsResponseSchema, NotificationTimeSchema, type NotificationType, NotificationTypeSchema, ONE_TIME_EXPENSE_SOURCES, type PlaceholderItem, type PlaceholderItemList, PlaceholderItemListSchema, PlaceholderItemSchema, type PlaceholderStatus, PlaceholderStatusSchema, type PreviewGoalEditInput, type PreviousMonthShortfall, type ProfileResponse, ProfileResponseSchema, RECURRING_EXPENSE_SOURCES, RenameSavingsPlaceSchema, type RoadmapData, RoadmapDataSchema, type RoadmapExpense, RoadmapExpenseSchema, type RoadmapFinances, RoadmapFinancesSchema, type RoadmapIncome, RoadmapIncomeSchema, type RoadmapMonth, RoadmapMonthSchema, type SavingAllocationPreview, type SavingContributionConfirmation, SavingContributionConfirmationSchema, type SavingContributionContext, SavingContributionContextMissingSchema, SavingContributionContextPresentSchema, SavingContributionContextSchema, type SavingContributionContextState, SavingContributionContextStateSchema, SavingContributionCreatedSchema, SavingContributionDeletedSchema, type SavingContributionDraftWire, SavingContributionDraftWireSchema, type SavingContributionEditPreview, SavingContributionEditPreviewSchema, type SavingContributionPreview, type SavingContributionPreviewResult, SavingContributionPreviewSchema, SavingContributionStaleSchema, type SavingContributionSummary, SavingContributionUpdatedSchema, type SavingDraft, type SavingDraftInput, type SavingPreviewResult, SavingsPlaceIdParamsSchema, SavingsPlaceMutationResponseSchema, SavingsTransferResponseSchema, SavingsTransferSchema, type UpdateNotificationSetting, UpdateNotificationSettingSchema, type UpdatePlaceholderItem, UpdatePlaceholderItemSchema, type UpdateSavingContributionWire, UpdateSavingContributionWireSchema, type UsdPurchaseDerivation, type UsdPurchaseInput, allocationEntrySchema, confirmGoalCreationSchema, confirmGoalEditSchema, createObjectiveSchema, deriveUsdPurchase, goalCreationDraftSchema, goalEditRequestSchema, goalImpactSchema, goalPlanSchema, goalPrioritySchema, goalStrategySchema, goalTypeSchema, investmentAvailabilitySchema, isExpenseIncludedInMonth, isIncomeIncludedInMonth, parseGoalCreationSubmission, previewGoalEditSchema };

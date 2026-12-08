@@ -13,6 +13,7 @@ import { DATABASE_CONNECTION } from '../database/database.constants';
 import type { Database, Transaction } from '../database/database.types';
 import { expenseSources, expenses } from '../profile/profile.schema';
 import { normalizeMoneyAmount } from '../money';
+import { getOrCreateExpenseSource } from './expense-sources';
 
 function serializeExpense(expense: typeof expenses.$inferSelect) {
   return ExpenseMutationResponseSchema.parse({
@@ -66,21 +67,12 @@ export class ExpensesService {
         throw new BadRequestException('Concepto de gasto no encontrado.');
       source = { sourceKind: 'custom', sourceId: owned.id };
     } else {
-      const name = draft.source.name.trim();
-      const normalizedName = name.toLocaleLowerCase('es-AR');
-      await tx
-        .insert(expenseSources)
-        .values({ userId, name, normalizedName })
-        .onConflictDoNothing();
-      const owned = await tx.query.expenseSources.findFirst({
-        where: and(
-          eq(expenseSources.userId, userId),
-          eq(expenseSources.normalizedName, normalizedName),
-        ),
-      });
-      if (!owned)
-        throw new BadRequestException('No pudimos crear el concepto de gasto.');
-      source = { sourceKind: 'custom', sourceId: owned.id };
+      const sourceId = await getOrCreateExpenseSource(
+        tx,
+        userId,
+        draft.source.name,
+      );
+      source = { sourceKind: 'custom', sourceId };
     }
     return {
       userId,

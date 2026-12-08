@@ -1,11 +1,12 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
+import type { ProfileResponse } from '@repo/shared-types'
+import { formatMoney } from '../../lib/format'
 import { getHomeRoadmap } from '../../features/home/home.functions'
-import { FinancialOnboarding } from './-components/FinancialOnboarding'
 import { Home } from './-components/Home'
-import { HomeError, HomeLoading } from './-components/HomeRouteStates'
+import { HomeError, HomeLoading, HomeWithoutGoals } from './-components/HomeRouteStates'
 
-export async function loadHomeRoadmap(profile: 'missing' | 'present', currentMonth: string) {
-  if (profile === 'missing') return null
+export async function loadHomeRoadmap(profile: ProfileResponse['profile'], currentMonth: string) {
+  if (profile !== 'present') return null
   const response = await getHomeRoadmap({ data: { currentMonth } })
   if (response.profile === 'missing' || !response.roadmap || !response.completionGoals) {
     throw new Error('Roadmap data is unavailable.')
@@ -40,9 +41,10 @@ function HomeRouteError() {
 function AppIndex() {
   const context = Route.useRouteContext()
   const data = Route.useLoaderData()
-  return context.profile === 'missing' || !data ? (
-    <FinancialOnboarding />
-  ) : (
+  if (context.profile === 'baseline_only') {
+    return <HomeWithoutGoals capacity={formatMoney(context.savingsCapacity)} />
+  }
+  return context.profile === 'present' && data ? (
     <Home home={context.home} roadmap={data.roadmap} completionGoals={data.completionGoals} />
-  )
+  ) : null
 }

@@ -60,6 +60,14 @@ async function assertCanLink(
 export class WhatsappLinksService {
   constructor(@Inject(DATABASE_CONNECTION) private readonly db: Database) {}
 
+  async findJidByUser(userId: string): Promise<string | null> {
+    const [row] = await this.db
+      .select({ jid: whatsappLinks.jid })
+      .from(whatsappLinks)
+      .where(eq(whatsappLinks.userId, userId));
+    return row?.jid ?? null;
+  }
+
   async findUserByJid(jid: string): Promise<string | null> {
     const [row] = await this.db
       .select({ userId: whatsappLinks.userId })
